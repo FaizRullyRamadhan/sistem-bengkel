@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, NEEDS_SPK, EST_STATUS } from '../lib/roles'
@@ -10,6 +10,7 @@ import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, Statu
 import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { WoBatchModal, WoServiceModal } from '../components/WoItemModals'
+import { PayBadge } from '../lib/finance'
 
 const FLOW = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
 
@@ -26,6 +27,8 @@ export default function WorkOrderDetail() {
   const [related, setRelated] = useState({ parent: null, children: [] })
   const [batchItem, setBatchItem] = useState(null)
   const [svcItem, setSvcItem] = useState(null) // {} = jasa baru
+  const [invoices, setInvoices] = useState([])
+  const nav = useNavigate()
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('work_orders')
@@ -40,6 +43,12 @@ export default function WorkOrderDetail() {
       supabase.from('work_orders').select('id, number, status, has_spk, spk_number, complaint').eq('parent_work_order_id', data.id).order('entered_at'),
     ])
     setRelated({ parent: p.data, children: c.data || [] })
+    const [iw, ow] = await Promise.all([
+      supabase.from('invoice_work_orders').select('invoice:invoices(id, number, status, kind, external_billing, total, pay_status, due_date)').eq('work_order_id', data.id),
+      supabase.from('invoices').select('id, number, status, kind, external_billing, total, pay_status, due_date').eq('work_order_id', data.id).eq('kind', 'own_risk'),
+    ])
+    const all = [...(iw.data || []).map((x) => x.invoice).filter(Boolean), ...(ow.data || [])]
+    setInvoices(all.filter((x, i) => all.findIndex((y) => y.id === x.id) === i))
   }, [id])
   useEffect(() => { load() }, [load])
   useEffect(() => { fetchMechanics(branch.id).then(setMechanics) }, [branch.id])
@@ -55,10 +64,24 @@ export default function WorkOrderDetail() {
   // Kelompokkan baris work order per estimasi asal (utama, tambahan 1, tambahan 2, ...)
   const groups = groupItems(items, ests)
   const closed = w.status === 'diambil' || w.status === 'batal'
-  const pickBatch = can(role, 'pickWoBatch') && w.status !== 'batal'
-  const returnStock = can(role, 'editStock') && w.status !== 'batal'
-  const editSvc = can(role, 'editWoServices') && w.status !== 'batal'
+  const activeInv = invoices.filter((x) => x.status !== 'batal')
+  const invoiced = activeInv.some((x) => x.status === 'terbit' && x.kind !== 'own_risk')
+  const pickBatch = can(role, 'pickWoBatch') && w.status !== 'batal' && !invoiced
+  const returnStock = can(role, 'editStock') && w.status !== 'batal' && !invoiced
+  const editSvc = can(role, 'editWoServices') && w.status !== 'batal' && !invoiced
   const pendingParts = items.filter((i) => i.item_type === 'sparepart' && i.part_id && !i.stock_confirmed_at)
+
+  async function makeInvoice() {
+    setBusy(true); setError('')
+    // Ikutkan work order lain kendaraan ini yang juga siap ditagih (mis. pengerjaan tambahan) dengan penagihan yang sama
+    const { data: bill } = await supabase.rpc('billable_work_orders', { p_vehicle: w.vehicle_id })
+    const ids = [w.id, ...(bill || []).filter((b) => b.work_order_id !== w.id && (b.insurer_id || null) === (w.insurer_id || null)).map((b) => b.work_order_id)]
+    const { data, error } = await supabase.rpc('create_invoice_draft', { p_work_orders: ids })
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    toast(ids.length > 1 ? `Draf invoice dibuat (${ids.length} SPK digabung)` : 'Draf invoice dibuat')
+    nav('/invoice/' + data)
+  }
 
   async function issueParts() {
     setBusy(true); setError('')
@@ -190,6 +213,31 @@ export default function WorkOrderDetail() {
           <Link className="small" to={`/kendaraan/${w.vehicle?.id}`}>Riwayat kendaraan →</Link>
         </div>
       </div>
+
+      {(activeInv.length > 0 || (['selesai', 'diambil'].includes(w.status) && can(role, 'editInvoices'))) && (
+        <div className="card">
+          <div className="section-head tight">
+            <h3 className="section-title">Invoice</h3>
+            {!activeInv.some((x) => x.kind !== 'own_risk') && ['selesai', 'diambil'].includes(w.status) && can(role, 'editInvoices') &&
+              <button className="btn btn-primary btn-sm" disabled={busy} onClick={makeInvoice}>Buat invoice</button>}
+          </div>
+          {!activeInv.length ? <p className="muted">Belum ditagih.</p> : (
+            <div className="list">
+              {activeInv.map((x) => (
+                <Link key={x.id} to={'/invoice/' + x.id} className="list-row">
+                  <div className="grow">
+                    <strong>{x.number || (x.status === 'draf' ? 'Draf invoice' : 'Tagihan lewat sistem asuransi')}</strong>
+                    <span className="muted small"> · {x.kind === 'own_risk' ? 'Own risk' : x.kind === 'asuransi' ? 'Tagihan asuransi' : 'Invoice'}</span>
+                  </div>
+                  <span className="nowrap">{rupiah(x.total)}</span>
+                  {x.status === 'draf' ? <span className="badge badge-st-draf">Draf</span> : <PayBadge doc={x} />}
+                </Link>
+              ))}
+            </div>
+          )}
+          {invoiced && <p className="small muted">Work order ini sudah masuk invoice terbit, jadi pekerjaannya terkunci. Batalkan invoice untuk mengubahnya.</p>}
+        </div>
+      )}
 
       <div className="card">
         <h3 className="section-title">Mekanik</h3>

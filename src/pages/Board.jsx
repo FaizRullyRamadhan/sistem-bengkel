@@ -17,6 +17,7 @@ export default function Board() {
   const seeStock = can(role, 'viewStock')
   const [debtDue, setDebtDue] = useState(null)
   const seeDebt = can(role, 'payPurchases')
+  const [arDue, setArDue] = useState(null)
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('work_orders').select(WO_SELECT)
@@ -31,6 +32,9 @@ export default function Board() {
       supabase.from('purchases').select('due_date').eq('branch_id', branch.id).eq('is_cancelled', false)
         .neq('pay_status', 'lunas').not('due_date', 'is', null).lte('due_date', soon)
         .then(({ data }) => setDebtDue(data || []))
+      supabase.from('invoices').select('id').eq('branch_id', branch.id).eq('status', 'terbit')
+        .neq('pay_status', 'lunas').lte('due_date', soon)
+        .then(({ data }) => setArDue(data || []))
     }
   }, [seeStock, seeDebt, branch.id])
 
@@ -74,6 +78,11 @@ export default function Board() {
         </div>
       )}
 
+      {arDue?.length > 0 && (
+        <div className="alert alert-warn">
+          {arDue.length} invoice pelanggan jatuh tempo dalam 7 hari atau sudah lewat. <Link to="/laporan?tab=piutang">Lihat piutang →</Link>
+        </div>
+      )}
       {debtDue?.length > 0 && (
         <div className="alert alert-warn">
           {debtDue.length} hutang supplier jatuh tempo dalam 7 hari atau sudah lewat. <Link to="/pembelian?status=belum_lunas">Lihat hutang →</Link>

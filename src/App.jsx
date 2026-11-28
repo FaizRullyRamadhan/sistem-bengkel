@@ -28,6 +28,10 @@ import Purchases from './pages/Purchases'
 import PurchaseNew from './pages/PurchaseNew'
 import PurchaseDetail from './pages/PurchaseDetail'
 import InvoiceSettings from './pages/InvoiceSettings'
+import Invoices from './pages/Invoices'
+import InvoiceEdit from './pages/InvoiceEdit'
+import InvoicePrint from './pages/InvoicePrint'
+import Reports from './pages/Reports'
 
 export default function App() {
   if (!isConfigured) return <NotConfigured />
@@ -49,6 +53,7 @@ function Gate() {
   return (
     <Routes>
       <Route path="/estimasi/:id/cetak" element={guard('viewEstimates', <EstimatePrint />)} />
+      <Route path="/invoice/:id/cetak" element={guard('viewInvoices', <InvoicePrint />)} />
       <Route element={<Layout />}>
         <Route index element={<Board />} />
         <Route path="work-order" element={<WorkOrders />} />
@@ -68,7 +73,10 @@ function Gate() {
         <Route path="pembelian" element={guard('viewPurchases', <Purchases />)} />
         <Route path="pembelian/baru" element={guard('editPurchases', <PurchaseNew />)} />
         <Route path="pembelian/:id" element={guard('viewPurchases', <PurchaseDetail />)} />
-        <Route path="rekening" element={guard('bankAccounts', <InvoiceSettings />)} />
+        <Route path="pengaturan-invoice" element={guard('bankAccounts', <InvoiceSettings />)} />
+        <Route path="invoice" element={guard('viewInvoices', <Invoices />)} />
+        <Route path="invoice/:id" element={guard('viewInvoices', <InvoiceEdit />)} />
+        <Route path="laporan" element={guard('viewReports', <Reports />)} />
         <Route path="jasa" element={guard('viewServices', <Services />)} />
         <Route path="mekanik" element={guard('editMechanics', <Mechanics />)} />
         <Route path="pengaturan" element={guard('settings', <Settings />)} />

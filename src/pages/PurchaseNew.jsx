@@ -111,7 +111,7 @@ export default function PurchaseNew() {
                 </select>
               </Field>
               {h.pay_method === 'transfer' && (
-                <Field label="Dari rekening" hint={!banks.length ? 'Belum ada rekening. Tambahkan di menu Rekening Bank.' : null}>
+                <Field label="Dari rekening" hint={!banks.length ? 'Belum ada rekening. Tambahkan di menu Pengaturan Invoice.' : null}>
                   <select value={h.bank_account_id} onChange={(e) => setH({ ...h, bank_account_id: e.target.value })}>
                     <option value="">—</option>
                     {banks.map((b) => <option key={b.id} value={b.id}>{bankLabel(b)}</option>)}

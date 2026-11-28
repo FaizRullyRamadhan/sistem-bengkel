@@ -165,7 +165,7 @@ function PayModal({ purchase, sisa, onClose, onSaved }) {
             </select>
           </Field>
           {f.method === 'transfer' && (
-            <Field label="Dari rekening" required hint={!banks.length ? 'Belum ada rekening. Tambahkan di menu Rekening Bank.' : null}>
+            <Field label="Dari rekening" required hint={!banks.length ? 'Belum ada rekening. Tambahkan di menu Pengaturan Invoice.' : null}>
               <select value={f.bank} onChange={(e) => setF({ ...f, bank: e.target.value })} required>
                 <option value="">—</option>
                 {banks.map((b) => <option key={b.id} value={b.id}>{bankLabel(b)}</option>)}
