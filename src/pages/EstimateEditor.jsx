@@ -32,14 +32,19 @@ export default function EstimateEditor() {
   const load = useCallback(async () => {
     setError('')
     if (!id) {
-      const head = { status: 'draf', is_latest: true, revision: 0, vehicle: null, insurer_id: '', km: '', complaint: '', notes: '', discount_total: 0, work_order_id: sp.get('wo') || null }
+      const head = { status: 'draf', is_latest: true, revision: 0, vehicle: null, insurer_id: '', km: '', complaint: '', notes: '', discount_total: 0, work_order_id: sp.get('wo') || null, is_additional: false }
       const vid = sp.get('vehicle')
       if (sp.get('wo')) {
         const { data: wo } = await supabase.from('work_orders').select(`id, number, km_in, complaint, insurer_id, vehicle:vehicles(${VEHICLE_SELECT})`).eq('id', sp.get('wo')).single()
-        if (wo) Object.assign(head, { vehicle: wo.vehicle, km: wo.km_in ?? '', complaint: wo.complaint || '', insurer_id: wo.insurer_id || '', work_order: { id: wo.id, number: wo.number } })
+        if (wo) {
+          Object.assign(head, { vehicle: wo.vehicle, km: wo.km_in ?? '', complaint: wo.complaint || '', insurer_id: wo.insurer_id || '', work_order: { id: wo.id, number: wo.number } })
+          head.is_additional = await woHasEstimate(wo.id)
+          if (head.is_additional) head.complaint = ''
+        }
       } else if (vid) {
         const { data: v } = await supabase.from('vehicles').select(VEHICLE_SELECT).eq('id', vid).single()
         head.vehicle = v
+        if (v) Object.assign(head, await openWorkOrderFor(v.id))
       }
       setEst(head); setItems([]); setVersions([]); setDirty(false)
       return
@@ -86,7 +91,7 @@ export default function EstimateEditor() {
       }
       let estId = est.id
       if (!estId) {
-        const { data, error } = await supabase.from('estimates').insert({ ...head, branch_id: branch.id, work_order_id: est.work_order_id || null }).select('id').single()
+        const { data, error } = await supabase.from('estimates').insert({ ...head, branch_id: branch.id, work_order_id: est.work_order_id || null, is_additional: Boolean(est.is_additional) }).select('id').single()
         if (error) throw error
         estId = data.id
       } else {
@@ -98,22 +103,12 @@ export default function EstimateEditor() {
       const { error } = await supabase.rpc('save_estimate_items', { p_estimate_id: estId, p_items: payload })
       if (error) throw error
       toast('Estimasi disimpan')
-      ok = true
+      ok = estId
       if (!est.id) nav(`/estimasi/${estId}`, { replace: true })
       else await load()
     } catch (err) { setError(errMsg(err)) }
     setBusy(false)
     return ok
-  }
-
-  async function setStatus(status) {
-    if (dirty && editable && !(await save())) return
-    setBusy(true); setError('')
-    const { error } = await supabase.from('estimates').update({ status }).eq('id', est.id)
-    setBusy(false)
-    if (error) return setError(errMsg(error))
-    toast('Status: ' + EST_STATUS[status])
-    load()
   }
 
   async function revise() {
@@ -126,11 +121,17 @@ export default function EstimateEditor() {
   }
 
   async function toWorkOrder() {
+    if (!items.length) return setError('Tambahkan minimal satu baris sparepart atau jasa dulu.')
+    let estId = est.id
+    if (!estId || (dirty && editable)) {
+      estId = await save()
+      if (!estId) return
+    }
     setBusy(true); setError('')
-    const { data, error } = await supabase.rpc('apply_estimate_to_work_order', { p_estimate_id: est.id })
+    const { data, error } = await supabase.rpc('apply_estimate_to_work_order', { p_estimate_id: estId })
     setBusy(false)
     if (error) return setError(errMsg(error))
-    toast(est.work_order_id ? 'Work order diperbarui dari estimasi' : 'Work order dibuat')
+    toast(est.work_order_id ? 'Work order diperbarui dari estimasi' : 'Estimasi masuk ke work order')
     nav(`/work-order/${data}`)
   }
 
@@ -141,7 +142,8 @@ export default function EstimateEditor() {
     nav('/estimasi')
   }
 
-  const title = est.id ? `${est.number}${est.revision ? ' · Revisi ' + est.revision : ''}` : 'Estimasi baru'
+  const kind = est.is_additional ? 'Estimasi tambahan' : 'Estimasi'
+  const title = est.id ? `${est.is_additional ? 'Tambahan · ' : ''}${est.number}${est.revision ? ' · Revisi ' + est.revision : ''}` : kind + ' baru'
 
   return (
     <div>
@@ -157,8 +159,11 @@ export default function EstimateEditor() {
       <div className="card">
         <div className="grid-2">
           <Field label="Kendaraan" required>
-            {editable && !est.id && !est.work_order_id ? (
-              <VehiclePicker value={est.vehicle} onChange={(v) => setHead({ vehicle: v, km: v?.last_km ?? est.km })} allowCreate={can(role, 'editCustomers')} />
+            {editable && !est.id && !sp.get('wo') ? (
+              <VehiclePicker value={est.vehicle} onChange={async (v) => {
+                const link = v ? await openWorkOrderFor(v.id) : { work_order: null, work_order_id: null, is_additional: false }
+                setHead({ vehicle: v, km: v?.last_km ?? est.km, ...link })
+              }} allowCreate={can(role, 'editCustomers')} />
             ) : (
               <div className="picked">
                 <div>
@@ -179,9 +184,14 @@ export default function EstimateEditor() {
             <Field label="Kilometer"><NumberInput value={est.km} onChange={(x) => setHead({ km: x })} disabled={!editable} step={1} /></Field>
           </div>
           <Field label="Keluhan / permintaan pelanggan"><textarea rows={2} value={est.complaint} onChange={(e) => setHead({ complaint: e.target.value })} disabled={!editable} /></Field>
-          <Field label="Catatan"><textarea rows={2} value={est.notes} onChange={(e) => setHead({ notes: e.target.value })} disabled={!editable} /></Field>
+          <Field label={est.is_additional ? 'Catatan pengerjaan tambahan' : 'Catatan'}><textarea rows={2} value={est.notes} onChange={(e) => setHead({ notes: e.target.value })} disabled={!editable} /></Field>
         </div>
-        {est.work_order && <p className="small">Terhubung ke work order <Link to={`/work-order/${est.work_order.id}`}>{est.work_order.number}</Link></p>}
+        {est.work_order && (
+          <p className="small">
+            {est.id ? 'Terhubung ke' : 'Kendaraan ini sedang di antrian. Estimasi akan masuk ke'} work order <Link to={`/work-order/${est.work_order.id}`}>{est.work_order.number}</Link>
+            {est.is_additional && ' sebagai estimasi tambahan'}.
+          </p>
+        )}
       </div>
 
       <div className="section-head">
@@ -243,16 +253,19 @@ export default function EstimateEditor() {
       </div>
 
       <div className="action-bar">
-        {editable && <button className="btn btn-primary" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : est.id ? 'Simpan' : 'Simpan draf'}</button>}
-        {canStatus && est.status === 'draf' && <button className="btn" onClick={() => setStatus('dikirim')} disabled={busy}>Tandai dikirim</button>}
-        {canStatus && ['draf', 'dikirim'].includes(est.status) && <button className="btn btn-ok" onClick={() => setStatus('disetujui')} disabled={busy}>Disetujui pelanggan</button>}
-        {canStatus && ['draf', 'dikirim'].includes(est.status) && <button className="btn btn-danger-o" onClick={() => setStatus('ditolak')} disabled={busy}>Ditolak</button>}
-        {canStatus && est.status !== 'draf' && <button className="btn" onClick={revise} disabled={busy}>Buat revisi</button>}
-        {est.id && est.is_latest && est.status === 'disetujui' && can(role, 'editWorkOrders') && (
-          <button className="btn btn-primary" onClick={toWorkOrder} disabled={busy}>{est.work_order_id ? 'Terapkan ke work order' : 'Jadikan work order'}</button>
+        {editable && <button className="btn" onClick={save} disabled={busy}>{busy ? 'Menyimpan…' : est.id ? 'Simpan' : 'Simpan draf'}</button>}
+        {est.is_latest && can(role, 'applyEstimate') && editable && (
+          <button className="btn btn-primary" onClick={toWorkOrder} disabled={busy}>
+            {est.work_order_id ? 'Simpan & perbarui work order' : 'Masukkan ke work order'}
+          </button>
         )}
+        {canStatus && est.status !== 'draf' && <button className="btn" onClick={revise} disabled={busy}>Buat revisi</button>}
+        {est.work_order && est.status === 'disetujui' && <Link className="btn" to={`/work-order/${est.work_order.id}`}>Buka work order</Link>}
         {editable && est.id && est.revision === 0 && !est.work_order_id && <button className="btn btn-link danger" onClick={remove}>Hapus draf</button>}
       </div>
+      {est.status !== 'draf' && est.is_latest && can(role, 'editEstimates') && (
+        <p className="small muted">Estimasi ini sudah masuk work order. Untuk mengubahnya, klik <b>Buat revisi</b>, ubah, lalu klik <b>Simpan &amp; perbarui work order</b>. Isi work order akan diganti dengan revisi terbaru.</p>
+      )}
 
       {versions.length > 1 && (
         <div className="card mt">
@@ -273,4 +286,19 @@ export default function EstimateEditor() {
       {picker === 'jasa' && <ServicePickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
     </div>
   )
+}
+
+async function woHasEstimate(woId) {
+  const { count } = await supabase.from('estimates').select('id', { count: 'exact', head: true }).eq('work_order_id', woId)
+  return (count || 0) > 0
+}
+
+// Jika kendaraan masih ada di antrian, estimasi otomatis ditautkan ke work order itu.
+async function openWorkOrderFor(vehicleId) {
+  const { data } = await supabase.from('work_orders').select('id, number')
+    .eq('vehicle_id', vehicleId).in('status', ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai'])
+    .order('entered_at', { ascending: false }).limit(1)
+  const wo = data?.[0]
+  if (!wo) return { work_order: null, work_order_id: null, is_additional: false }
+  return { work_order: wo, work_order_id: wo.id, is_additional: await woHasEstimate(wo.id) }
 }

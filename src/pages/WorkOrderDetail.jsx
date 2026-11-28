@@ -24,7 +24,7 @@ export default function WorkOrderDetail() {
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('work_orders')
-      .select(`${WO_SELECT}, work_order_items(*), estimates!estimates_work_order_id_fkey(id, number, revision, status, total, is_latest)`)
+      .select(`${WO_SELECT}, work_order_items(*), estimates!estimates_work_order_id_fkey(id, number, revision, status, total, is_latest, is_additional, notes, created_at)`)
       .eq('id', id).single()
     if (error) return setError(errMsg(error))
     setW(data)
@@ -39,6 +39,9 @@ export default function WorkOrderDetail() {
   const mechIds = (w.work_order_mechanics || []).map((m) => m.mechanic?.id).filter(Boolean)
   const items = (w.work_order_items || []).sort((a, b) => a.sort_order - b.sort_order)
   const ests = (w.estimates || []).filter((e) => e.is_latest)
+    .sort((a, b) => Number(a.is_additional) - Number(b.is_additional) || a.created_at.localeCompare(b.created_at))
+  // Kelompokkan baris work order per estimasi asal (utama, tambahan 1, tambahan 2, ...)
+  const groups = groupItems(items, ests)
   const closed = w.status === 'diambil' || w.status === 'batal'
 
   async function setStatus(status) {
@@ -146,41 +149,42 @@ export default function WorkOrderDetail() {
 
       <div className="card">
         <div className="section-head tight">
-          <h3 className="section-title">Estimasi</h3>
-          {can(role, 'editEstimates') && !closed && <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>+ Buat estimasi</Link>}
+          <h3 className="section-title">Estimasi & pekerjaan</h3>
+          {can(role, 'editEstimates') && !closed && (
+            <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>{ests.length ? '+ Estimasi tambahan' : '+ Buat estimasi'}</Link>
+          )}
         </div>
-        {!ests.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : (
-          <div className="list">
-            {ests.map((e) => (
-              <Link key={e.id} to={`/estimasi/${e.id}`} className="list-row">
-                <span className="grow">{e.number}{e.revision > 0 && ` · Rev ${e.revision}`}</span>
-                <span>{rupiah(e.total)}</span>
-                <StatusBadge status={e.status} labels={EST_STATUS} />
-              </Link>
-            ))}
+        {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
+          <div key={g.key} className="wo-group">
+            <div className="wo-group-head">
+              <div className="grow">
+                <strong>{g.label}</strong>{' '}
+                {g.est && <Link className="small" to={`/estimasi/${g.est.id}`}>{g.est.number}{g.est.revision > 0 && ` · Rev ${g.est.revision}`}</Link>}
+              </div>
+              {g.est && <StatusBadge status={g.est.status} labels={EST_STATUS} />}
+            </div>
+            {g.est?.is_additional && g.est.notes && <div className="wo-group-note"><b>Catatan pengerjaan tambahan:</b> {g.est.notes}</div>}
+            {g.est && g.est.status === 'draf' && <p className="small warn-text">Estimasi ini masih draf, belum dimasukkan ke work order.</p>}
+            {g.items.length > 0 && (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></tr></thead>
+                  <tbody>
+                    {g.items.map((i) => (
+                      <tr key={i.id}>
+                        <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
+                        <td className="r">{num(i.qty)} {i.unit || ''}</td><td className="r">{rupiah(i.unit_price)}</td>
+                        <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
+                      </tr>
+                    ))}
+                    <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-
-      <div className="card">
-        <h3 className="section-title">Sparepart & jasa (dari estimasi disetujui)</h3>
-        {!items.length ? <p className="muted">Belum ada. Setujui estimasi lalu klik "Jadikan / Terapkan ke work order".</p> : (
-          <div className="table-wrap">
-            <table className="table">
-              <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></tr></thead>
-              <tbody>
-                {items.map((i) => (
-                  <tr key={i.id}>
-                    <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
-                    <td className="r">{num(i.qty)} {i.unit || ''}</td><td className="r">{rupiah(i.unit_price)}</td>
-                    <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
-                  </tr>
-                ))}
-                <tr className="sub"><td colSpan={4} className="r">Total (sebelum diskon total & PPN)</td><td className="r"><b>{rupiah(total)}</b></td></tr>
-              </tbody>
-            </table>
-          </div>
-        )}
+        ))}
+        {items.length > 0 && <p className="r"><b>Total semua pekerjaan: {rupiah(total)}</b> <span className="muted small">(sebelum diskon total & PPN)</span></p>}
       </div>
 
       <div className="card">
@@ -282,4 +286,17 @@ function NotesModal({ w, onClose, onSaved }) {
       </form>
     </Modal>
   )
+}
+
+function groupItems(items, ests) {
+  const groups = []
+  let n = 0
+  for (const e of ests) {
+    const label = e.is_additional ? `Estimasi tambahan ${++n}` : 'Estimasi utama'
+    groups.push({ key: e.number, label, est: e, items: items.filter((i) => i.source_estimate_number === e.number) })
+  }
+  const known = new Set(ests.map((e) => e.number))
+  const rest = items.filter((i) => !i.source_estimate_number || !known.has(i.source_estimate_number))
+  if (rest.length) groups.push({ key: '_lain', label: 'Pekerjaan lain', est: null, items: rest })
+  return groups
 }

@@ -356,3 +356,9 @@ button.stat { cursor: pointer; }
   .doc { padding: 0; max-width: none; }
 }
 @media (max-width: 640px) { .doc { padding: 20px 16px; } .doc-head, .doc-info { grid-template-columns: 1fr; flex-direction: column; } }
+
+.wo-group { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.wo-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.wo-group-note { background: var(--nospk-bg); border-radius: 6px; padding: 6px 10px; font-size: .88rem; margin-bottom: 8px; }
+.wo-group .table-wrap { border: 1px solid var(--line); }
+.board-foot { margin-top: 14px; }

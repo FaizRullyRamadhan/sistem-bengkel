@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 export function Modal({ title, onClose, children, footer, wide }) {
   useEffect(() => {
@@ -6,8 +7,10 @@ export function Modal({ title, onClose, children, footer, wide }) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+  // Modal dirender di luar halaman (portal) supaya form di dalam modal tidak bertumpuk
+  // dengan form halaman. Event submit juga dihentikan agar tidak ikut menyimpan form halaman.
+  return createPortal(
+    <div className="modal-backdrop" onSubmit={(e) => e.stopPropagation()} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className={'modal' + (wide ? ' modal-wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
@@ -16,7 +19,8 @@ export function Modal({ title, onClose, children, footer, wide }) {
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

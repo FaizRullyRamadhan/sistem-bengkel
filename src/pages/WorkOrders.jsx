@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS } from '../lib/roles'
@@ -9,7 +9,8 @@ import { PageHead, Loading, Empty, SpkBadge, StatusBadge } from '../components/u
 
 export default function WorkOrders() {
   const { role, branch } = useAuth()
-  const [status, setStatus] = useState('aktif')
+  const [sp] = useSearchParams()
+  const [status, setStatus] = useState(sp.get('status') || 'aktif')
   const [spk, setSpk] = useState('')
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState(null)
