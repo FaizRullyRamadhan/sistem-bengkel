@@ -11,8 +11,10 @@ const MENU = [
   { to: '/kendaraan', label: 'Kendaraan', icon: '⛟' },
   { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },
   { to: '/stok', label: 'Stok', icon: '▤', perm: 'viewStock' },
+  { to: '/pembelian', label: 'Pembelian & Hutang', icon: '⇩', perm: 'viewPurchases' },
   { to: '/jasa', label: 'Daftar Jasa', icon: '✦', perm: 'viewServices' },
   { to: '/mekanik', label: 'Mekanik', icon: '✋', perm: 'editMechanics' },
+  { to: '/rekening', label: 'Rekening Bank', icon: '▭', perm: 'bankAccounts' },
   { to: '/pengaturan', label: 'Pengaturan', icon: '⚑', perm: 'settings' },
 ]
 

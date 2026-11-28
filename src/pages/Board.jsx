@@ -15,6 +15,8 @@ export default function Board() {
   const [mobileCol, setMobileCol] = useState('antri')
   const [lowStock, setLowStock] = useState(0)
   const seeStock = can(role, 'viewStock')
+  const [debtDue, setDebtDue] = useState(null)
+  const seeDebt = can(role, 'payPurchases')
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('work_orders').select(WO_SELECT)
@@ -24,7 +26,13 @@ export default function Board() {
 
   useEffect(() => {
     if (seeStock) countLowStock(branch.id).then(setLowStock)
-  }, [seeStock, branch.id])
+    if (seeDebt) {
+      const soon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+      supabase.from('purchases').select('due_date').eq('branch_id', branch.id).eq('is_cancelled', false)
+        .neq('pay_status', 'lunas').not('due_date', 'is', null).lte('due_date', soon)
+        .then(({ data }) => setDebtDue(data || []))
+    }
+  }, [seeStock, seeDebt, branch.id])
 
   useEffect(() => {
     load()
@@ -66,6 +74,11 @@ export default function Board() {
         </div>
       )}
 
+      {debtDue?.length > 0 && (
+        <div className="alert alert-warn">
+          {debtDue.length} hutang supplier jatuh tempo dalam 7 hari atau sudah lewat. <Link to="/pembelian?status=belum_lunas">Lihat hutang →</Link>
+        </div>
+      )}
       {lowStock > 0 && (
         <div className="alert alert-warn">
           {lowStock} sparepart di bawah stok minimum. <Link to="/stok?filter=minimum">Lihat daftarnya →</Link>

@@ -385,3 +385,12 @@ input[data-touched]:invalid, select[data-touched]:invalid, textarea[data-touched
 .stat b.stat-money { font-size: 1.15rem; }
 tr.inactive td { color: var(--muted); }
 @media (max-width: 860px) { .stat-row-3 { grid-template-columns: 1fr; } }
+
+/* ---------- Minggu 2: pembelian & pembayaran ---------- */
+.badge-pay-belum_bayar { background: #eceae5; color: #4b5560; }
+.badge-pay-sebagian { background: #e3edfa; color: #1e5fa8; }
+.badge-pay-lunas { background: var(--spk-bg); color: var(--spk); }
+.badge-pay-terlambat { background: var(--danger-bg); color: var(--danger); }
+.stat-late { border-left: 4px solid var(--danger); }
+.stat span .badge { margin-left: 4px; }
+input.num-in { max-width: 130px; text-align: right; margin-left: auto; }

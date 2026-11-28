@@ -23,6 +23,11 @@ import Mechanics from './pages/Mechanics'
 import Settings from './pages/Settings'
 import Stock from './pages/Stock'
 import StockCard from './pages/StockCard'
+import Suppliers from './pages/Suppliers'
+import Purchases from './pages/Purchases'
+import PurchaseNew from './pages/PurchaseNew'
+import PurchaseDetail from './pages/PurchaseDetail'
+import InvoiceSettings from './pages/InvoiceSettings'
 
 export default function App() {
   if (!isConfigured) return <NotConfigured />
@@ -59,6 +64,11 @@ function Gate() {
         <Route path="sparepart" element={<Parts />} />
         <Route path="stok" element={guard('viewStock', <Stock />)} />
         <Route path="stok/:id" element={guard('viewStock', <StockCard />)} />
+        <Route path="supplier" element={guard('viewSuppliers', <Suppliers />)} />
+        <Route path="pembelian" element={guard('viewPurchases', <Purchases />)} />
+        <Route path="pembelian/baru" element={guard('editPurchases', <PurchaseNew />)} />
+        <Route path="pembelian/:id" element={guard('viewPurchases', <PurchaseDetail />)} />
+        <Route path="rekening" element={guard('bankAccounts', <InvoiceSettings />)} />
         <Route path="jasa" element={guard('viewServices', <Services />)} />
         <Route path="mekanik" element={guard('editMechanics', <Mechanics />)} />
         <Route path="pengaturan" element={guard('settings', <Settings />)} />

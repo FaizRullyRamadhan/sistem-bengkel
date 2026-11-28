@@ -25,6 +25,13 @@ const RULES = {
   viewBuyPrice:   [P, KB, FI, GU],
   viewStock:      [P, KB, FI, GU],
   editStock:      [P, GU],
+  viewSuppliers:  [P, KB, FI, GU],
+  editSuppliers:  [P, FI, GU],
+  viewPurchases:  [P, KB, FI, GU],
+  editPurchases:  [P, FI, GU],
+  payPurchases:   [P, FI],
+  viewPurchasePayments: [P, KB, FI],
+  bankAccounts:   [P, FI],
   editMechanics:  [P, KB],
   settings:       [P],
 }
