@@ -24,7 +24,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
 
 5. Lakukan hal yang sama untuk file pembaruan berikutnya **sesuai urutan nomornya**, misalnya
    [`002_estimasi_langsung_dan_tambahan.sql`](../supabase/migrations/002_estimasi_langsung_dan_tambahan.sql), lalu
-   [`003_estimasi_tambahan_unit_baru.sql`](../supabase/migrations/003_estimasi_tambahan_unit_baru.sql).
+   [`003_estimasi_tambahan_unit_baru.sql`](../supabase/migrations/003_estimasi_tambahan_unit_baru.sql), lalu
+   [`004_pisahkan_estimasi_tambahan_lama.sql`](../supabase/migrations/004_pisahkan_estimasi_tambahan_lama.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
