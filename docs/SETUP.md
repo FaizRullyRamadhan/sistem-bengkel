@@ -26,7 +26,12 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`002_estimasi_langsung_dan_tambahan.sql`](../supabase/migrations/002_estimasi_langsung_dan_tambahan.sql), lalu
    [`003_estimasi_tambahan_unit_baru.sql`](../supabase/migrations/003_estimasi_tambahan_unit_baru.sql), lalu
    [`004_pisahkan_estimasi_tambahan_lama.sql`](../supabase/migrations/004_pisahkan_estimasi_tambahan_lama.sql), lalu
-   [`005_asuransi_dan_tertanggung.sql`](../supabase/migrations/005_asuransi_dan_tertanggung.sql).
+   [`005_asuransi_dan_tertanggung.sql`](../supabase/migrations/005_asuransi_dan_tertanggung.sql), lalu
+   [`006_stok_per_batch.sql`](../supabase/migrations/006_stok_per_batch.sql), lalu
+   [`007_supplier_pembelian_hutang.sql`](../supabase/migrations/007_supplier_pembelian_hutang.sql), lalu
+   [`008_sparepart_keluar_dan_jasa_finance.sql`](../supabase/migrations/008_sparepart_keluar_dan_jasa_finance.sql), lalu
+   [`009_invoice.sql`](../supabase/migrations/009_invoice.sql), lalu
+   [`010_pembayaran_piutang.sql`](../supabase/migrations/010_pembayaran_piutang.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.

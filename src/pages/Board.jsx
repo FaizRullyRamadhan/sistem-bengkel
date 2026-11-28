@@ -6,18 +6,37 @@ import { can, WO_STATUS, WO_ACTIVE } from '../lib/roles'
 import { hariSejak } from '../lib/format'
 import { WO_SELECT, SPK_WARN_DAYS } from '../lib/wo'
 import { PageHead, Loading, SpkBadge } from '../components/ui'
+import { countLowStock } from './Stock'
 
 export default function Board() {
   const { role, branch } = useAuth()
   const [rows, setRows] = useState(null)
   const [spk, setSpk] = useState('') // '' | 'belum' | 'sudah'
   const [mobileCol, setMobileCol] = useState('antri')
+  const [lowStock, setLowStock] = useState(0)
+  const seeStock = can(role, 'viewStock')
+  const [debtDue, setDebtDue] = useState(null)
+  const seeDebt = can(role, 'payPurchases')
+  const [arDue, setArDue] = useState(null)
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('work_orders').select(WO_SELECT)
       .eq('branch_id', branch.id).in('status', WO_ACTIVE).order('entered_at')
     setRows(data || [])
   }, [branch.id])
+
+  useEffect(() => {
+    if (seeStock) countLowStock(branch.id).then(setLowStock)
+    if (seeDebt) {
+      const soon = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+      supabase.from('purchases').select('due_date').eq('branch_id', branch.id).eq('is_cancelled', false)
+        .neq('pay_status', 'lunas').not('due_date', 'is', null).lte('due_date', soon)
+        .then(({ data }) => setDebtDue(data || []))
+      supabase.from('invoices').select('id').eq('branch_id', branch.id).eq('status', 'terbit')
+        .neq('pay_status', 'lunas').lte('due_date', soon)
+        .then(({ data }) => setArDue(data || []))
+    }
+  }, [seeStock, seeDebt, branch.id])
 
   useEffect(() => {
     load()
@@ -56,6 +75,22 @@ export default function Board() {
       {late.length > 0 && (
         <div className="alert alert-warn">
           {late.length} kendaraan sudah lebih dari {SPK_WARN_DAYS} hari belum terbit SPK: {late.map((w) => w.vehicle?.plate_number).join(', ')}
+        </div>
+      )}
+
+      {arDue?.length > 0 && (
+        <div className="alert alert-warn">
+          {arDue.length} invoice pelanggan jatuh tempo dalam 7 hari atau sudah lewat. <Link to="/laporan?tab=piutang">Lihat piutang →</Link>
+        </div>
+      )}
+      {debtDue?.length > 0 && (
+        <div className="alert alert-warn">
+          {debtDue.length} hutang supplier jatuh tempo dalam 7 hari atau sudah lewat. <Link to="/pembelian?status=belum_lunas">Lihat hutang →</Link>
+        </div>
+      )}
+      {lowStock > 0 && (
+        <div className="alert alert-warn">
+          {lowStock} sparepart di bawah stok minimum. <Link to="/stok?filter=minimum">Lihat daftarnya →</Link>
         </div>
       )}
 

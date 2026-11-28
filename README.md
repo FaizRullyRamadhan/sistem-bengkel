@@ -22,9 +22,20 @@ Aplikasi manajemen bengkel mobil berbasis web (PWA): bisa dibuka di laptop dan H
 | Pengaturan | Kelola pengguna & peran, data cabang (siap multi-cabang), data mekanik. |
 | Offline ringan | Aplikasi tetap terbuka saat internet putus, data terakhir bisa dibaca, ada tanda "Sedang offline". |
 
-## Disiapkan untuk Minggu 2
+## Isi MVP Minggu 2
 
-Tabel database sudah dibuat (aplikasinya belum): stok per batch (`stock_batches`, `stock_movements`), supplier & pembelian + hutang (`suppliers`, `purchases`, `purchase_items`, `purchase_payments`), invoice dengan PPN opsional dan kolom tambahan No. PO/SPK/Polisi/Klaim (`invoices`, `invoice_items`, `invoice_field_defs`), pembayaran tunai/transfer/tempo (`invoice_payments`, `bank_accounts`). Penomoran otomatis `INV/CAB1/2026/11/0001` dan `PO/...` juga sudah aktif.
+| Fitur | Keterangan |
+|---|---|
+| Stok per batch | Setiap barang masuk (stok awal, retur, penyesuaian, pembelian) menjadi batch dengan harga beli & jual sendiri; batch lama tidak berubah. Barang keluar memilih batch. Kartu stok dengan saldo berjalan. Peringatan stok minimum. |
+| Supplier & pembelian | Data supplier dengan termin. Nota pembelian tunai/tempo, setiap baris otomatis menjadi batch stok. Pembelian salah input bisa dibatalkan selama stoknya belum terpakai. |
+| Hutang supplier | Jatuh tempo dari termin supplier, bayar dicicil, status Belum Bayar / Sebagian / Lunas / Terlambat, peringatan jatuh tempo 7 hari. |
+| Sparepart keluar dari work order | Pilih batch per baris (bisa dipecah ke dua batch). Stok otomatis keluar saat work order **Selesai**; work order dibatalkan → stok kembali. |
+| Jasa oleh Finance | Finance bisa menambah/mengubah jasa di work order; masuk omzet jasa. |
+| Invoice | Tata letak mengikuti invoice bengkel (kop + logo, No. Kwitansi `AWI/26/INV/0001`, Telah Diterima Dari, terbilang, Biaya Perbaikan per SPK, rekening, Note TOP, penandatangan). **Satu invoice bisa berisi beberapa SPK** kendaraan yang sama. Draf → Terbitkan (nomor & nilai dikunci). PPN opsional. Kolom tambahan (No. PO, No. SPK, No. Klaim, kolom bebas) dipilih saat cetak. Batal dengan alasan. |
+| Asuransi & own risk | Tagihan ke asuransi (dikurangi own risk) + invoice own risk ke pemilik kendaraan. Tagihan asuransi bisa ditandai "lewat sistem asuransi" (tercatat, tanpa nomor, tidak perlu dicetak). |
+| Pembayaran & piutang | Tunai / transfer (pilih rekening), cicilan, status lunas/terlambat. Jatuh tempo = hari kerja Senin–Sabtu. Umur piutang 0–30 / 31–60 / 61–90 / >90 hari. |
+| Laporan | Omzet per hari/bulan (sparepart, jasa, diskon, lain-lain), laba kotor dari harga beli batch, piutang, hutang supplier, nilai stok & barang lambat laku. Unduh CSV untuk Excel. |
+| Pengaturan invoice | Kop & logo, kode nomor invoice, TOP, tarif PPN, daftar rekening bank, daftar penandatangan, kolom tambahan. |
 
 ## Struktur folder
 

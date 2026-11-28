@@ -7,11 +7,16 @@ const MENU = [
   { to: '/', label: 'Papan Antrian', icon: '▦', end: true },
   { to: '/work-order', label: 'Work Order', icon: '☰' },
   { to: '/estimasi', label: 'Estimasi', icon: '✎', perm: 'viewEstimates' },
+  { to: '/invoice', label: 'Invoice', icon: '◫', perm: 'viewInvoices' },
+  { to: '/laporan', label: 'Laporan', icon: '▥', perm: 'viewReports' },
   { to: '/pelanggan', label: 'Pelanggan', icon: '☺', perm: 'viewCustomers' },
   { to: '/kendaraan', label: 'Kendaraan', icon: '⛟' },
   { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },
+  { to: '/stok', label: 'Stok', icon: '▤', perm: 'viewStock' },
+  { to: '/pembelian', label: 'Pembelian & Hutang', icon: '⇩', perm: 'viewPurchases' },
   { to: '/jasa', label: 'Daftar Jasa', icon: '✦', perm: 'viewServices' },
   { to: '/mekanik', label: 'Mekanik', icon: '✋', perm: 'editMechanics' },
+  { to: '/pengaturan-invoice', label: 'Pengaturan Invoice', icon: '▭', perm: 'bankAccounts' },
   { to: '/pengaturan', label: 'Pengaturan', icon: '⚑', perm: 'settings' },
 ]
 
