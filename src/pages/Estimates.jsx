@@ -15,7 +15,7 @@ export default function Estimates() {
   useEffect(() => {
     const h = setTimeout(async () => {
       let q = supabase.from('estimates')
-        .select('id, number, revision, status, total, estimate_date, work_order_id, vehicle:vehicles(plate_number, brand, model), customer:customers!estimates_customer_id_fkey(name), insurer:customers!estimates_insurer_id_fkey(name)')
+        .select('id, number, revision, status, total, estimate_date, work_order_id, is_additional, vehicle:vehicles(plate_number, brand, model), customer:customers!estimates_customer_id_fkey(name), insurer:customers!estimates_insurer_id_fkey(name)')
         .eq('is_latest', true).order('created_at', { ascending: false }).limit(100)
       if (status) q = q.eq('status', status)
       if (term.trim()) {
@@ -47,7 +47,7 @@ export default function Estimates() {
             <Link key={e.id} to={`/estimasi/${e.id}`} className="list-row">
               <strong className="plate">{e.vehicle?.plate_number}</strong>
               <div className="grow">
-                {e.number}{e.revision > 0 && <span className="muted"> · Rev {e.revision}</span>}
+                {e.is_additional && <span className="tag">Tambahan</span>} {e.number}{e.revision > 0 && <span className="muted"> · Rev {e.revision}</span>}
                 <div className="muted small">{tanggal(e.estimate_date)} · {e.customer?.name}{e.insurer ? ' · ' + e.insurer.name : ''}</div>
               </div>
               <span className="nowrap">{rupiah(e.total)}</span>

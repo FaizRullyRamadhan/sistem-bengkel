@@ -15,6 +15,7 @@ const RULES = {
   viewEstimates:  [P, KB, AD, FI, GU],
   editEstimates:  [P, KB, AD],
   editSpk:        [P, KB, AD],
+  applyEstimate:  [P, KB, AD],
   viewWorkOrders: [P, KB, AD, FI, GU],
   editWorkOrders: [P, KB],
   viewParts:      [P, KB, AD, FI, GU],
@@ -41,6 +42,7 @@ export const WO_STATUS = {
 export const WO_ACTIVE = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai']
 export const NEEDS_SPK = ['dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
 
-export const EST_STATUS = { draf: 'Draf', dikirim: 'Dikirim', disetujui: 'Disetujui', ditolak: 'Ditolak' }
+// 'disetujui' sekarang berarti estimasi sudah dimasukkan ke work order (tanpa menunggu persetujuan pelanggan).
+export const EST_STATUS = { draf: 'Draf', dikirim: 'Dikirim', disetujui: 'Masuk WO', ditolak: 'Ditolak' }
 
 export const CUSTOMER_TYPE = { perorangan: 'Perorangan', perusahaan: 'Perusahaan', asuransi: 'Asuransi' }

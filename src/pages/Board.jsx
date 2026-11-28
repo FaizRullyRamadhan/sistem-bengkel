@@ -79,6 +79,10 @@ export default function Board() {
           )
         })}
       </div>
+      <p className="board-foot small muted">
+        Kendaraan berstatus <b>Diambil</b> atau <b>Batal</b> tidak tampil di papan ini.{' '}
+        <Link to="/work-order?status=diambil">Lihat kendaraan yang sudah diambil →</Link>
+      </p>
     </div>
   )
 }
