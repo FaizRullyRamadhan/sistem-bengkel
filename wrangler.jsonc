@@ -1,0 +1,10 @@
+// Konfigurasi Cloudflare Workers (static assets). Dipakai oleh "npx wrangler deploy".
+{
+  "name": "sistem-bengkel",
+  "compatibility_date": "2025-11-01",
+  "assets": {
+    "directory": "./dist",
+    // Semua alamat halaman (mis. /work-order/123) diarahkan ke index.html
+    "not_found_handling": "single-page-application"
+  }
+}

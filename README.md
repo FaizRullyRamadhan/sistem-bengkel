@@ -2,7 +2,7 @@
 
 Aplikasi manajemen bengkel mobil berbasis web (PWA): bisa dibuka di laptop dan HP Android, dan bisa "diinstal" ke layar utama HP.
 
-- **Frontend:** React + Vite (PWA), di-hosting gratis di Cloudflare Pages
+- **Frontend:** React + Vite (PWA), di-hosting gratis di Cloudflare (Workers static assets, `wrangler.jsonc`)
 - **Backend:** Supabase (database Postgres, login, penyimpanan file). Tidak ada server sendiri.
 - **Keamanan:** hak akses per peran dan per cabang dijaga langsung di database (Row Level Security), bukan hanya di tampilan.
 

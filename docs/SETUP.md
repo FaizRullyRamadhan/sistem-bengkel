@@ -52,33 +52,39 @@ Setelah berhasil, di menu **Table Editor** akan terlihat tabel seperti `customer
 
 > ⚠️ Jangan pernah memakai **service_role** / **secret key** di aplikasi. Kunci itu bisa membuka semua data.
 
-## Langkah 6 — Pasang aplikasi di Cloudflare Pages
+## Langkah 6 — Pasang aplikasi di Cloudflare
+
+> Pastikan PR sudah di-**merge** ke branch `main` dulu, karena Cloudflare mengambil kode dari `main`.
 
 1. Buka https://dash.cloudflare.com dan daftar / masuk.
-2. Menu **Workers & Pages** → **Create** → pilih tab **Pages** → **Connect to Git**.
-3. Hubungkan akun GitHub, pilih repo **sistem-bengkel**, klik **Begin setup**.
-4. Isi pengaturan build:
-   - **Production branch:** `main`
-   - **Framework preset:** `Vite` (atau None)
+2. Menu **Workers & Pages** → **Create** → **Import a repository** (Connect to Git).
+3. Hubungkan akun GitHub, pilih repo **sistem-bengkel**.
+4. Isi pengaturan (biarkan yang lain seperti bawaan):
+   - **Project name:** `sistem-bengkel`
    - **Build command:** `npm run build`
-   - **Build output directory:** `dist`
-5. Buka **Environment variables (advanced)** dan tambahkan 3 variabel:
+   - **Deploy command:** `npx wrangler deploy`
+   - **Preview command:** `npx wrangler preview` (biarkan)
+   - **Path:** `/` (biarkan)
+   - **API token:** biarkan *Create new token* (dibuat otomatis)
+5. Di bagian **Variable name / Variable value**, tambahkan 2 variabel (klik tambah untuk variabel kedua):
 
-   | Variable name | Value |
+   | Variable name | Variable value |
    |---|---|
    | `VITE_SUPABASE_URL` | Project URL dari langkah 5 |
    | `VITE_SUPABASE_ANON_KEY` | anon / publishable key dari langkah 5 |
-   | `NODE_VERSION` | `22` |
 
-6. Klik **Save and Deploy**. Tunggu 1–3 menit.
-7. Setelah selesai, Anda mendapat alamat seperti `https://sistem-bengkel.pages.dev`. Itulah alamat aplikasinya.
+6. Klik **Deploy**. Tunggu 1–3 menit.
+7. Setelah selesai, Anda mendapat alamat seperti `https://sistem-bengkel.<nama-akun>.workers.dev`. Itulah alamat aplikasinya.
+
+Jika aplikasi menampilkan **"Aplikasi belum tersambung ke Supabase"**, berarti kedua variabel belum terbaca saat build. Perbaiki di:
+**Workers & Pages → sistem-bengkel → Settings → Build → Variables and secrets** → tambahkan kedua variabel di atas → lalu **Deployments → Retry / Redeploy** (atau tunggu push berikutnya ke `main`).
 
 Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflare otomatis memasang versi terbaru.
 
 ## Langkah 7 — Sambungkan alamat aplikasi ke Supabase
 
 1. Kembali ke Supabase → **Authentication** → **URL Configuration**.
-2. **Site URL:** isi alamat dari langkah 6 (misalnya `https://sistem-bengkel.pages.dev`). Klik **Save**.
+2. **Site URL:** isi alamat dari langkah 6 (misalnya `https://sistem-bengkel.<nama-akun>.workers.dev`). Klik **Save**.
 
 ## Langkah 8 — Mulai pakai
 
@@ -124,13 +130,13 @@ Catatan: Gudang perlu melihat no. polisi di work order, jadi data kendaraan bisa
 ## Biaya
 
 - Supabase **Free**: cukup untuk pembangunan dan uji coba. **Perhatian:** project Free otomatis dijeda jika 7 hari tidak dipakai. Saat sudah dipakai operasional, naikkan ke **Pro** (sekitar $25/bulan) di **Project Settings → Billing**.
-- Cloudflare Pages: gratis.
+- Cloudflare Workers (static assets): gratis.
 
 ## Jika ada masalah
 
 | Gejala | Penyebab & solusi |
 |---|---|
-| Halaman "Aplikasi belum tersambung ke Supabase" | Environment variables di Cloudflare belum diisi atau salah nama. Perbaiki, lalu **Deployments → Retry deployment**. |
+| Halaman "Aplikasi belum tersambung ke Supabase" | Variabel `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` belum diisi sebagai *build variable* atau salah nama. Perbaiki di Settings → Build → Variables and secrets, lalu deploy ulang. |
 | "Email atau password salah" | Cek di Supabase → Authentication → Users apakah akunnya ada dan sudah confirmed. |
 | "Akun belum aktif" | Pemilik belum memberi peran. Pemilik buka Pengaturan → Pengguna dan pilih perannya. |
 | Pengguna baru tidak bisa login | "Confirm email" masih aktif (langkah 3). Matikan, atau konfirmasi manual di Authentication → Users. |
