@@ -32,6 +32,8 @@ const RULES = {
   payPurchases:   [P, FI],
   viewPurchasePayments: [P, KB, FI],
   bankAccounts:   [P, FI],
+  pickWoBatch:    [P, KB, GU],
+  editWoServices: [P, KB, FI],
   editMechanics:  [P, KB],
   settings:       [P],
 }
