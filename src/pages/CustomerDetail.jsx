@@ -15,7 +15,7 @@ export default function CustomerDetail() {
   const [adding, setAdding] = useState(false)
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from('customers').select('*, vehicles(*)').eq('id', id).single()
+    const { data } = await supabase.from('customers').select('*, vehicles!vehicles_customer_id_fkey(*)').eq('id', id).single()
     setC(data)
   }, [id])
   useEffect(() => { load() }, [load])

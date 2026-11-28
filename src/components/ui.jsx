@@ -77,6 +77,7 @@ export function ToastProvider({ children }) {
     setItems((x) => [...x, { id, text, kind }])
     setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), kind === 'error' ? 6000 : 3000)
   }, [])
+  useFormValidation(push)
   return (
     <ToastCtx.Provider value={push}>
       {children}
@@ -101,4 +102,86 @@ export function NumberInput({ value, onChange, min = 0, step = 'any', ...rest })
       {...rest}
     />
   )
+}
+
+// ---------- Validasi isian (berlaku untuk semua form) ----------
+// - Saat kolom ditinggalkan (atau diketik setelah pernah ditinggalkan) dan isinya belum lengkap,
+//   kolom langsung diberi tanda merah dan pesan di bawahnya.
+// - Saat tombol simpan ditekan, muncul pemberitahuan berisi daftar kolom yang belum diisi.
+export function fieldLabel(el) {
+  const lab = el.closest('.field')?.querySelector('.field-label')
+  const t = (lab?.textContent || el.getAttribute('aria-label') || el.placeholder || el.name || 'Kolom').replace(/\s*\*\s*$/, '').trim()
+  return t
+}
+
+function problem(el) {
+  const v = el.validity
+  if (v.valid) return ''
+  if (v.valueMissing) return 'Wajib diisi'
+  if (v.typeMismatch && el.type === 'email') return 'Format email belum benar'
+  if (v.tooShort) return `Minimal ${el.minLength} karakter`
+  if (v.rangeUnderflow) return `Minimal ${el.min}`
+  if (v.rangeOverflow) return `Maksimal ${el.max}`
+  return 'Isian belum benar'
+}
+
+export function checkField(el) {
+  if (!el?.willValidate || !el.matches('input, select, textarea')) return true
+  el.dataset.touched = '1'
+  const msg = problem(el)
+  const field = el.closest('.field')
+  if (field) {
+    if (msg) field.dataset.err = msg
+    else delete field.dataset.err
+  }
+  return !msg
+}
+
+// Untuk layar tanpa <form> (misalnya editor estimasi): periksa semua kolom di dalam `root`.
+// Mengembalikan daftar label kolom yang belum lengkap.
+export function findMissing(root = document) {
+  const bad = []
+  root.querySelectorAll('input, select, textarea').forEach((el) => {
+    if (!checkField(el)) bad.push(el)
+  })
+  bad[0]?.focus()
+  return [...new Set(bad.map(fieldLabel))]
+}
+
+export function missingMessage(labels) {
+  return labels.length ? 'Kolom belum diisi / belum benar: ' + labels.join(', ') : ''
+}
+
+function useFormValidation(push) {
+  useEffect(() => {
+    let pending = []
+    let timer = null
+    const onInvalid = (e) => {
+      const el = e.target
+      e.preventDefault() // ganti gelembung bawaan browser dengan pesan kita
+      checkField(el)
+      pending.push(el)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        const els = pending.filter((x) => x.isConnected)
+        pending = []
+        if (!els.length) return
+        els[0].focus()
+        push(missingMessage([...new Set(els.map(fieldLabel))]), 'error')
+      }, 0)
+    }
+    const onLeave = (e) => { if (e.target.matches?.('input, select, textarea')) checkField(e.target) }
+    const onInput = (e) => { if (e.target.dataset?.touched) checkField(e.target) }
+    document.addEventListener('invalid', onInvalid, true)
+    document.addEventListener('focusout', onLeave, true)
+    document.addEventListener('input', onInput, true)
+    document.addEventListener('change', onInput, true)
+    return () => {
+      document.removeEventListener('invalid', onInvalid, true)
+      document.removeEventListener('focusout', onLeave, true)
+      document.removeEventListener('input', onInput, true)
+      document.removeEventListener('change', onInput, true)
+      clearTimeout(timer)
+    }
+  }, [push])
 }

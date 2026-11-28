@@ -369,3 +369,13 @@ button.stat { cursor: pointer; }
 .alert-extra .badge-extra { margin-right: 4px; }
 .extra-mark { display: inline-block; font-size: .72rem; font-weight: 700; color: #5b34a8; background: #ece4fb; border-radius: 5px; padding: 1px 6px; margin-bottom: 4px; }
 .wo-card.is-extra { background-image: repeating-linear-gradient(135deg, transparent 0 10px, rgba(91, 52, 168, .035) 10px 20px); }
+
+/* ---------- Validasi isian ---------- */
+input[data-touched]:invalid, select[data-touched]:invalid, textarea[data-touched]:invalid {
+  border-color: var(--danger); box-shadow: 0 0 0 3px rgba(192, 57, 43, .14); background-color: var(--danger-bg);
+}
+.field[data-err]::after { content: attr(data-err); font-size: .78rem; font-weight: 600; color: var(--danger); }
+.field[data-err] .field-label { color: var(--danger); }
+.insurance-box { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px 2px; margin: 4px 0 12px; }
+.insurance-box .seg { margin-bottom: 0; }
+.field .seg { align-self: flex-start; }

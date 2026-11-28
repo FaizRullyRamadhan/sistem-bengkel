@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { likeTerm } from './format'
 
-export const VEHICLE_SELECT = '*, customer:customers(id, name, phone, type)'
+export const VEHICLE_SELECT = '*, customer:customers!vehicles_customer_id_fkey(id, name, phone, type), insurer:customers!vehicles_insurer_id_fkey(id, name)'
 
 // Cari kendaraan berdasarkan no. polisi, merek/tipe, atau nama pelanggan.
 export async function searchVehicles(term, limit = 20) {
@@ -45,4 +45,15 @@ export async function fetchStockMap(branchId) {
   const map = {}
   for (const r of data || []) map[r.part_id] = Number(r.qty)
   return map
+}
+
+// Cari perusahaan asuransi berdasarkan nama; jika belum ada, dibuat otomatis (jenis "asuransi").
+export async function resolveInsurer(name) {
+  const n = (name || '').trim()
+  if (!n) return null
+  const { data: found } = await supabase.from('customers').select('id').eq('type', 'asuransi').ilike('name', n.replace(/[%_\\]/g, '\\$&')).limit(1)
+  if (found?.length) return found[0].id
+  const { data, error } = await supabase.from('customers').insert({ type: 'asuransi', name: n }).select('id').single()
+  if (error) throw error
+  return data.id
 }

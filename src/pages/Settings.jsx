@@ -124,7 +124,7 @@ function AddUserModal({ branches, onClose, onSaved }) {
         <Field label="Nama" required><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
         <Field label="Email" required><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} required /></Field>
         <Field label="Password awal" required hint="Minimal 8 karakter. Berikan ke pengguna, minta diganti nanti.">
-          <input type="text" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required autoComplete="new-password" />
+          <input type="text" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} required minLength={8} autoComplete="new-password" />
         </Field>
         <div className="grid-2">
           <Field label="Peran" required>

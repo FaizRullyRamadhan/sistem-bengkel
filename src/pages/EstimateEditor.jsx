@@ -4,8 +4,9 @@ import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, EST_STATUS } from '../lib/roles'
 import { rupiah, tanggal, num } from '../lib/format'
-import { fetchInsurers, VEHICLE_SELECT } from '../lib/queries'
-import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast } from '../components/ui'
+import { VEHICLE_SELECT } from '../lib/queries'
+import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
+import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
 import { PartPickerModal, ServicePickerModal, lineTotal } from '../components/ItemPickers'
 
@@ -24,7 +25,6 @@ export default function EstimateEditor() {
   const [est, setEst] = useState(null) // header
   const [items, setItems] = useState([])
   const [versions, setVersions] = useState([])
-  const [insurers, setInsurers] = useState([])
   const [picker, setPicker] = useState(null) // 'part' | 'jasa'
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -33,13 +33,13 @@ export default function EstimateEditor() {
   const load = useCallback(async () => {
     setError('')
     if (!id) {
-      const head = { status: 'draf', is_latest: true, revision: 0, vehicle: null, insurer_id: '', km: '', complaint: '', notes: '', discount_total: 0, work_order_id: sp.get('wo') || null, is_additional: false, parent_work_order_id: null }
+      const head = { status: 'draf', is_latest: true, revision: 0, vehicle: null, ...insuranceFrom(null), km: '', complaint: '', notes: '', discount_total: 0, work_order_id: sp.get('wo') || null, is_additional: false, parent_work_order_id: null }
       const vid = sp.get('vehicle')
       const woParam = sp.get('wo') || sp.get('parent')
       if (woParam) {
-        const { data: wo } = await supabase.from('work_orders').select(`id, number, km_in, complaint, insurer_id, vehicle:vehicles(${VEHICLE_SELECT})`).eq('id', woParam).single()
+        const { data: wo } = await supabase.from('work_orders').select(`id, number, km_in, complaint, insurer_id, insured_name, insurer:customers!work_orders_insurer_id_fkey(id, name), vehicle:vehicles(${VEHICLE_SELECT})`).eq('id', woParam).single()
         if (wo) {
-          Object.assign(head, { vehicle: wo.vehicle, km: wo.km_in ?? '', complaint: wo.complaint || '', insurer_id: wo.insurer_id || '' })
+          Object.assign(head, { vehicle: wo.vehicle, km: wo.km_in ?? '', complaint: wo.complaint || '', ...insuranceFrom(wo) })
           // Work order yang sudah punya estimasi -> estimasi ini menjadi pengerjaan tambahan (unit baru)
           if (sp.get('parent') || await woHasEstimate(wo.id)) {
             Object.assign(head, { is_additional: true, parent_work_order_id: wo.id, parent_wo: { id: wo.id, number: wo.number }, work_order_id: null, complaint: '' })
@@ -50,6 +50,7 @@ export default function EstimateEditor() {
       } else if (vid) {
         const { data: v } = await supabase.from('vehicles').select(VEHICLE_SELECT).eq('id', vid).single()
         head.vehicle = v
+        Object.assign(head, insuranceFrom(v))
         if (v) Object.assign(head, await openWorkOrderFor(v.id))
       }
       setEst(head); setItems([]); setVersions([]); setDirty(false)
@@ -58,7 +59,7 @@ export default function EstimateEditor() {
     const { data, error } = await supabase.from('estimates').select(EST_SELECT).eq('id', id).single()
     if (error) return setError(errMsg(error))
     const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), _code: i.part?.code }))
-    setEst({ ...data, km: data.km ?? '', insurer_id: data.insurer_id || '', complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
+    setEst({ ...data, km: data.km ?? '', ...insuranceFrom(data), complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
     setItems(its)
     setDirty(false)
     const { data: vs } = await supabase.from('estimates').select('id, revision, status, total, created_at').eq('number', data.number).eq('branch_id', data.branch_id).order('revision')
@@ -66,7 +67,6 @@ export default function EstimateEditor() {
   }, [id, sp])
 
   useEffect(() => { load() }, [load])
-  useEffect(() => { fetchInsurers().then(setInsurers) }, [])
 
   const subtotal = useMemo(() => items.reduce((s, i) => s + lineTotal(i), 0), [items])
   const total = Math.max(subtotal - Number(est?.discount_total || 0), 0)
@@ -85,14 +85,15 @@ export default function EstimateEditor() {
   }
 
   async function save() {
-    if (!est.vehicle) { setError('Pilih kendaraan dulu.'); return false }
-    if (items.some((i) => !String(i.description || '').trim())) { setError('Ada baris yang belum diisi nama/keterangannya.'); return false }
+    const missing = findMissing(document.getElementById('estimate-form'))
+    if (!est.vehicle) missing.unshift('Kendaraan')
+    if (missing.length) { const m = missingMessage(missing); setError(m); toast(m, 'error'); return false }
     let ok = false
     setBusy(true); setError('')
     try {
       const head = {
         vehicle_id: est.vehicle.id, customer_id: est.vehicle.customer_id,
-        insurer_id: est.insurer_id || null, km: est.km === '' ? null : Number(est.km),
+        ...(await resolveInsurance(est)), km: est.km === '' ? null : Number(est.km),
         complaint: est.complaint || null, notes: est.notes || null, discount_total: Number(est.discount_total) || 0,
       }
       let estId = est.id
@@ -162,13 +163,14 @@ export default function EstimateEditor() {
         <div className="alert alert-info">Ini versi lama. <Link to={`/estimasi/${versions.at(-1)?.id}`}>Buka versi terbaru</Link></div>
       )}
 
+      <div id="estimate-form">
       <div className="card">
         <div className="grid-2">
           <Field label="Kendaraan" required>
             {editable && !est.id && !sp.get('wo') && !sp.get('parent') ? (
               <VehiclePicker value={est.vehicle} onChange={async (v) => {
                 const link = v ? await openWorkOrderFor(v.id) : NO_LINK
-                setHead({ vehicle: v, km: v?.last_km ?? est.km, ...link })
+                setHead({ vehicle: v, km: v?.last_km ?? est.km, ...insuranceFrom(v), ...link })
               }} allowCreate={can(role, 'editCustomers')} />
             ) : (
               <div className="picked">
@@ -180,15 +182,10 @@ export default function EstimateEditor() {
               </div>
             )}
           </Field>
-          <div className="grid-2 tight">
-            <Field label="Ditanggung asuransi">
-              <select value={est.insurer_id} onChange={(e) => setHead({ insurer_id: e.target.value })} disabled={!editable}>
-                <option value="">Tidak (bayar sendiri)</option>
-                {insurers.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-              </select>
-            </Field>
-            <Field label="Kilometer"><NumberInput value={est.km} onChange={(x) => setHead({ km: x })} disabled={!editable} step={1} /></Field>
-          </div>
+          <Field label="Kilometer"><NumberInput value={est.km} onChange={(x) => setHead({ km: x })} disabled={!editable} step={1} /></Field>
+        </div>
+        {est.vehicle && <InsuranceFields value={est} onChange={setHead} ownerName={est.vehicle.customer?.name} disabled={!editable} />}
+        <div className="grid-2">
           <Field label="Keluhan / permintaan pelanggan"><textarea rows={2} value={est.complaint} onChange={(e) => setHead({ complaint: e.target.value })} disabled={!editable} /></Field>
           <Field label={est.is_additional ? 'Catatan pengerjaan tambahan' : 'Catatan'}><textarea rows={2} value={est.notes} onChange={(e) => setHead({ notes: e.target.value })} disabled={!editable} /></Field>
         </div>
@@ -228,7 +225,7 @@ export default function EstimateEditor() {
             <div className="item-desc">
               <span className={'tag tag-' + it.item_type}>{it.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span>
               {editable ? (
-                <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} placeholder="Keterangan" />
+                <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} placeholder="Keterangan" aria-label={`Keterangan baris ${idx + 1}`} required />
               ) : <span>{it.description}</span>}
               {it.item_type === 'sparepart' && (
                 <div className="muted small item-sub">
@@ -264,6 +261,7 @@ export default function EstimateEditor() {
           <div className="grand"><span>Total</span><span>{rupiah(total)}</span></div>
           <div className="muted small">Harga belum termasuk PPN.</div>
         </div>
+      </div>
       </div>
 
       <div className="action-bar">

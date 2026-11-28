@@ -25,7 +25,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
 5. Lakukan hal yang sama untuk file pembaruan berikutnya **sesuai urutan nomornya**, misalnya
    [`002_estimasi_langsung_dan_tambahan.sql`](../supabase/migrations/002_estimasi_langsung_dan_tambahan.sql), lalu
    [`003_estimasi_tambahan_unit_baru.sql`](../supabase/migrations/003_estimasi_tambahan_unit_baru.sql), lalu
-   [`004_pisahkan_estimasi_tambahan_lama.sql`](../supabase/migrations/004_pisahkan_estimasi_tambahan_lama.sql).
+   [`004_pisahkan_estimasi_tambahan_lama.sql`](../supabase/migrations/004_pisahkan_estimasi_tambahan_lama.sql), lalu
+   [`005_asuransi_dan_tertanggung.sql`](../supabase/migrations/005_asuransi_dan_tertanggung.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
@@ -109,6 +110,10 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 ---
 
 ## Alur kerja harian
+
+**Pelanggan & asuransi.** Jenis pelanggan cukup **Perorangan** atau **Perusahaan**. Di data kendaraan ada pilihan **Diasuransikan? Tidak / Ya**. Jika **Ya**, isi **Nama asuransi** (ketik atau pilih; nama asuransi baru otomatis ditambahkan ke daftar) dan **Nama tertanggung** (perorangan atau perusahaan sesuai polis). Data ini otomatis terbawa ke work order dan estimasi, dan masih bisa diubah per work order.
+
+**Pengisian form.** Kolom wajib bertanda \*. Kolom yang ditinggalkan dalam keadaan belum lengkap langsung ditandai merah dengan keterangan di bawahnya, dan saat menekan Simpan muncul daftar kolom yang belum diisi.
 
 1. **Kendaraan masuk** (Papan Antrian → + Kendaraan masuk). Kendaraan langsung masuk antrian dengan status **Belum SPK** (kartu oranye).
 2. **Buat estimasi** dari halaman work order (+ Buat estimasi). Pilih sparepart dari katalog dan jasa dari daftar. Klik **Cetak / PDF** bila perlu dikirim ke pelanggan/asuransi.
