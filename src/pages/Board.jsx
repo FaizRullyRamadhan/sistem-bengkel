@@ -91,11 +91,12 @@ function WoCard({ w }) {
   const days = hariSejak(w.entered_at)
   const mechs = (w.work_order_mechanics || []).map((m) => m.mechanic?.name).filter(Boolean)
   return (
-    <Link to={`/work-order/${w.id}`} className={'wo-card ' + (w.has_spk ? 'is-spk' : 'no-spk')}>
+    <Link to={`/work-order/${w.id}`} className={'wo-card ' + (w.has_spk ? 'is-spk' : 'no-spk') + (w.is_additional ? ' is-extra' : '')}>
       <div className="wo-card-top">
         <strong className="plate">{w.vehicle?.plate_number}</strong>
         <SpkBadge hasSpk={w.has_spk} />
       </div>
+      {w.is_additional && <div className="extra-mark">＋ Pengerjaan tambahan</div>}
       <div className="small">{[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' · ')}</div>
       <div className="small muted">{w.insurer?.name || w.customer?.name}</div>
       {w.complaint && <div className="small wo-complaint">{w.complaint}</div>}

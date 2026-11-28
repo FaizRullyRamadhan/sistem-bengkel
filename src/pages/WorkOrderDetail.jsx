@@ -21,6 +21,7 @@ export default function WorkOrderDetail() {
   const [spkOpen, setSpkOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [related, setRelated] = useState({ parent: null, children: [] })
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('work_orders')
@@ -28,6 +29,13 @@ export default function WorkOrderDetail() {
       .eq('id', id).single()
     if (error) return setError(errMsg(error))
     setW(data)
+    const [p, c] = await Promise.all([
+      data.parent_work_order_id
+        ? supabase.from('work_orders').select('id, number, status, has_spk').eq('id', data.parent_work_order_id).maybeSingle()
+        : Promise.resolve({ data: null }),
+      supabase.from('work_orders').select('id, number, status, has_spk, spk_number, complaint').eq('parent_work_order_id', data.id).order('entered_at'),
+    ])
+    setRelated({ parent: p.data, children: c.data || [] })
   }, [id])
   useEffect(() => { load() }, [load])
   useEffect(() => { fetchMechanics(branch.id).then(setMechanics) }, [branch.id])
@@ -80,11 +88,24 @@ export default function WorkOrderDetail() {
 
   return (
     <div>
-      <PageHead title={<><span className="plate plate-lg">{w.vehicle?.plate_number}</span> <SpkBadge hasSpk={w.has_spk} /></>}
+      <PageHead title={<><span className="plate plate-lg">{w.vehicle?.plate_number}</span> <SpkBadge hasSpk={w.has_spk} />{w.is_additional && <span className="badge badge-extra">Pengerjaan tambahan</span>}</>}
         sub={`${w.number} · ${[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' ')}`}>
         <StatusBadge status={w.status} labels={WO_STATUS} />
       </PageHead>
       <ErrorBox error={error} />
+      {w.is_additional && (
+        <div className="alert alert-extra">
+          Unit <b>pengerjaan tambahan</b>{related.parent && <> dari work order <Link to={`/work-order/${related.parent.id}`}>{related.parent.number}</Link></>}. No. SPK unit ini terpisah dari work order asal.
+        </div>
+      )}
+      {related.children.length > 0 && (
+        <div className="alert alert-extra">
+          Kendaraan ini punya {related.children.length} unit pengerjaan tambahan:{' '}
+          {related.children.map((c, i) => (
+            <span key={c.id}>{i > 0 && ', '}<Link to={`/work-order/${c.id}`}>{c.number}</Link> ({c.has_spk ? 'SPK ' + c.spk_number : 'Belum SPK'} · {WO_STATUS[c.status]})</span>
+          ))}
+        </div>
+      )}
 
       {/* STATUS */}
       <div className="card">
@@ -151,7 +172,9 @@ export default function WorkOrderDetail() {
         <div className="section-head tight">
           <h3 className="section-title">Estimasi & pekerjaan</h3>
           {can(role, 'editEstimates') && !closed && (
-            <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>{ests.length ? '+ Estimasi tambahan' : '+ Buat estimasi'}</Link>
+            ests.length
+              ? <Link className="btn btn-sm" to={`/estimasi/baru?parent=${w.is_additional && w.parent_work_order_id ? w.parent_work_order_id : w.id}`}>+ Pengerjaan tambahan (unit baru)</Link>
+              : <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>+ Buat estimasi</Link>
           )}
         </div>
         {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
@@ -292,7 +315,7 @@ function groupItems(items, ests) {
   const groups = []
   let n = 0
   for (const e of ests) {
-    const label = e.is_additional ? `Estimasi tambahan ${++n}` : 'Estimasi utama'
+    const label = e.is_additional ? 'Estimasi pengerjaan tambahan' : (++n > 1 ? `Estimasi ${n}` : 'Estimasi')
     groups.push({ key: e.number, label, est: e, items: items.filter((i) => i.source_estimate_number === e.number) })
   }
   const known = new Set(ests.map((e) => e.number))

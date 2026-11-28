@@ -362,3 +362,10 @@ button.stat { cursor: pointer; }
 .wo-group-note { background: var(--nospk-bg); border-radius: 6px; padding: 6px 10px; font-size: .88rem; margin-bottom: 8px; }
 .wo-group .table-wrap { border: 1px solid var(--line); }
 .board-foot { margin-top: 14px; }
+
+/* Penanda pengerjaan tambahan (unit baru, nopol sama) */
+.badge-extra { background: #ece4fb; color: #5b34a8; }
+.alert-extra { background: #f4effd; color: #45297f; border: 1px solid #d9cbf5; }
+.alert-extra .badge-extra { margin-right: 4px; }
+.extra-mark { display: inline-block; font-size: .72rem; font-weight: 700; color: #5b34a8; background: #ece4fb; border-radius: 5px; padding: 1px 6px; margin-bottom: 4px; }
+.wo-card.is-extra { background-image: repeating-linear-gradient(135deg, transparent 0 10px, rgba(91, 52, 168, .035) 10px 20px); }
