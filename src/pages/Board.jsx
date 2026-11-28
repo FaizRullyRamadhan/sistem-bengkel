@@ -1,0 +1,104 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { can, WO_STATUS, WO_ACTIVE } from '../lib/roles'
+import { hariSejak } from '../lib/format'
+import { WO_SELECT, SPK_WARN_DAYS } from '../lib/wo'
+import { PageHead, Loading, SpkBadge } from '../components/ui'
+
+export default function Board() {
+  const { role, branch } = useAuth()
+  const [rows, setRows] = useState(null)
+  const [spk, setSpk] = useState('') // '' | 'belum' | 'sudah'
+  const [mobileCol, setMobileCol] = useState('antri')
+
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('work_orders').select(WO_SELECT)
+      .eq('branch_id', branch.id).in('status', WO_ACTIVE).order('entered_at')
+    setRows(data || [])
+  }, [branch.id])
+
+  useEffect(() => {
+    load()
+    // Segarkan otomatis tiap 60 detik dan saat kembali ke tab ini
+    const t = setInterval(load, 60000)
+    const onFocus = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', onFocus)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onFocus) }
+  }, [load])
+
+  if (!rows) return <Loading />
+  const filtered = rows.filter((w) => !spk || (spk === 'sudah' ? w.has_spk : !w.has_spk))
+  const countBelum = rows.filter((w) => !w.has_spk).length
+  const countSudah = rows.length - countBelum
+  const late = rows.filter((w) => !w.has_spk && hariSejak(w.entered_at) > SPK_WARN_DAYS)
+
+  return (
+    <div>
+      <PageHead title="Papan Antrian" sub={`${rows.length} kendaraan di bengkel`}>
+        <button className="btn" onClick={load}>Segarkan</button>
+        {can(role, 'editWorkOrders') && <Link className="btn btn-primary" to="/work-order/baru">+ Kendaraan masuk</Link>}
+      </PageHead>
+
+      <div className="stat-row">
+        <button className={'stat stat-nospk' + (spk === 'belum' ? ' on' : '')} onClick={() => setSpk(spk === 'belum' ? '' : 'belum')}>
+          <b>{countBelum}</b><span>Belum SPK</span>
+        </button>
+        <button className={'stat stat-spk' + (spk === 'sudah' ? ' on' : '')} onClick={() => setSpk(spk === 'sudah' ? '' : 'sudah')}>
+          <b>{countSudah}</b><span>Sudah SPK</span>
+        </button>
+        {WO_ACTIVE.map((s) => (
+          <div key={s} className="stat"><b>{rows.filter((w) => w.status === s).length}</b><span>{WO_STATUS[s]}</span></div>
+        ))}
+      </div>
+
+      {late.length > 0 && (
+        <div className="alert alert-warn">
+          {late.length} kendaraan sudah lebih dari {SPK_WARN_DAYS} hari belum terbit SPK: {late.map((w) => w.vehicle?.plate_number).join(', ')}
+        </div>
+      )}
+
+      <div className="seg board-tabs">
+        {WO_ACTIVE.map((s) => (
+          <button key={s} className={mobileCol === s ? 'on' : ''} onClick={() => setMobileCol(s)}>
+            {WO_STATUS[s]} ({filtered.filter((w) => w.status === s).length})
+          </button>
+        ))}
+      </div>
+
+      <div className="board">
+        {WO_ACTIVE.map((s) => {
+          const col = filtered.filter((w) => w.status === s)
+          return (
+            <section key={s} className={'board-col' + (mobileCol === s ? ' m-show' : '')}>
+              <h3>{WO_STATUS[s]} <span className="count">{col.length}</span></h3>
+              {col.map((w) => <WoCard key={w.id} w={w} />)}
+              {!col.length && <div className="board-empty">Kosong</div>}
+            </section>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function WoCard({ w }) {
+  const days = hariSejak(w.entered_at)
+  const mechs = (w.work_order_mechanics || []).map((m) => m.mechanic?.name).filter(Boolean)
+  return (
+    <Link to={`/work-order/${w.id}`} className={'wo-card ' + (w.has_spk ? 'is-spk' : 'no-spk')}>
+      <div className="wo-card-top">
+        <strong className="plate">{w.vehicle?.plate_number}</strong>
+        <SpkBadge hasSpk={w.has_spk} />
+      </div>
+      <div className="small">{[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' · ')}</div>
+      <div className="small muted">{w.insurer?.name || w.customer?.name}</div>
+      {w.complaint && <div className="small wo-complaint">{w.complaint}</div>}
+      <div className="wo-card-foot small">
+        <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'}>{days === 0 ? 'Masuk hari ini' : `${days} hari`}</span>
+        {mechs.length > 0 && <span className="muted">🔧 {mechs.join(', ')}</span>}
+      </div>
+    </Link>
+  )
+}

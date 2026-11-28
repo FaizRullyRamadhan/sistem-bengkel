@@ -1,0 +1,48 @@
+import { supabase } from './supabase'
+import { likeTerm } from './format'
+
+export const VEHICLE_SELECT = '*, customer:customers(id, name, phone, type)'
+
+// Cari kendaraan berdasarkan no. polisi, merek/tipe, atau nama pelanggan.
+export async function searchVehicles(term, limit = 20) {
+  const t = (term || '').trim()
+  if (!t) {
+    const { data, error } = await supabase.from('vehicles').select(VEHICLE_SELECT).order('updated_at', { ascending: false }).limit(limit)
+    if (error) throw error
+    return data
+  }
+  const like = likeTerm(t)
+  const plateLike = likeTerm(t.replace(/\s+/g, '%'))
+  const byVehicle = supabase.from('vehicles').select(VEHICLE_SELECT)
+    .or(`plate_number.ilike.${plateLike},brand.ilike.${like},model.ilike.${like}`).limit(limit)
+  const byCustomer = supabase.from('customers').select('id').ilike('name', like).limit(50)
+  const [v, c] = await Promise.all([byVehicle, byCustomer])
+  if (v.error) throw v.error
+  let rows = v.data
+  const custIds = (c.data || []).map((x) => x.id)
+  if (custIds.length) {
+    const { data } = await supabase.from('vehicles').select(VEHICLE_SELECT).in('customer_id', custIds).limit(limit)
+    const seen = new Set(rows.map((r) => r.id))
+    rows = rows.concat((data || []).filter((r) => !seen.has(r.id)))
+  }
+  return rows
+}
+
+export async function fetchInsurers() {
+  const { data } = await supabase.from('customers').select('id, name').eq('type', 'asuransi').order('name')
+  return data || []
+}
+
+export async function fetchMechanics(branchId) {
+  let q = supabase.from('mechanics').select('*').eq('is_active', true).order('name')
+  if (branchId) q = q.eq('branch_id', branchId)
+  const { data } = await q
+  return data || []
+}
+
+export async function fetchStockMap(branchId) {
+  const { data } = await supabase.rpc('get_part_stock', branchId ? { p_branch: branchId } : {})
+  const map = {}
+  for (const r of data || []) map[r.part_id] = Number(r.qty)
+  return map
+}

@@ -1,0 +1,27 @@
+const rupiahFmt = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 })
+const numFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 2 })
+
+export const rupiah = (n) => rupiahFmt.format(Number(n || 0))
+export const num = (n) => numFmt.format(Number(n || 0))
+
+export function tanggal(d) {
+  if (!d) return '–'
+  return new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+export function tanggalJam(d) {
+  if (!d) return '–'
+  return new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+export function hariSejak(d) {
+  if (!d) return 0
+  return Math.floor((Date.now() - new Date(d).getTime()) / 86400000)
+}
+export function today() {
+  const d = new Date()
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset())
+  return d.toISOString().slice(0, 10)
+}
+// Escape karakter khusus untuk filter ilike PostgREST
+export function likeTerm(s) {
+  return '%' + String(s).trim().replace(/[%_,()*]/g, ' ') + '%'
+}

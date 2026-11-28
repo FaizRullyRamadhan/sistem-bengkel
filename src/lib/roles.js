@@ -1,0 +1,46 @@
+export const ROLE_LABEL = {
+  pemilik: 'Pemilik',
+  kepala_bengkel: 'Kepala Bengkel',
+  admin: 'Admin',
+  finance: 'Finance',
+  gudang: 'Gudang',
+}
+
+const P = 'pemilik', KB = 'kepala_bengkel', AD = 'admin', FI = 'finance', GU = 'gudang'
+
+// Sesuai matriks hak akses di PRD bagian 4. Aturan yang sama juga dijaga di database (RLS).
+const RULES = {
+  viewCustomers:  [P, KB, AD, FI],
+  editCustomers:  [P, KB, AD],
+  viewEstimates:  [P, KB, AD, FI, GU],
+  editEstimates:  [P, KB, AD],
+  editSpk:        [P, KB, AD],
+  viewWorkOrders: [P, KB, AD, FI, GU],
+  editWorkOrders: [P, KB],
+  viewParts:      [P, KB, AD, FI, GU],
+  editParts:      [P, GU],
+  viewServices:   [P, KB, AD, FI],
+  editServices:   [P, FI],
+  viewBuyPrice:   [P, KB, FI, GU],
+  editMechanics:  [P, KB],
+  settings:       [P],
+}
+
+export function can(role, action) {
+  return Boolean(role && RULES[action]?.includes(role))
+}
+
+export const WO_STATUS = {
+  antri: 'Antri',
+  dikerjakan: 'Dikerjakan',
+  menunggu_sparepart: 'Menunggu Sparepart',
+  selesai: 'Selesai',
+  diambil: 'Diambil',
+  batal: 'Batal',
+}
+export const WO_ACTIVE = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai']
+export const NEEDS_SPK = ['dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
+
+export const EST_STATUS = { draf: 'Draf', dikirim: 'Dikirim', disetujui: 'Disetujui', ditolak: 'Ditolak' }
+
+export const CUSTOMER_TYPE = { perorangan: 'Perorangan', perusahaan: 'Perusahaan', asuransi: 'Asuransi' }
