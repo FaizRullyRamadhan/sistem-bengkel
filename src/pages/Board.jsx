@@ -6,18 +6,25 @@ import { can, WO_STATUS, WO_ACTIVE } from '../lib/roles'
 import { hariSejak } from '../lib/format'
 import { WO_SELECT, SPK_WARN_DAYS } from '../lib/wo'
 import { PageHead, Loading, SpkBadge } from '../components/ui'
+import { countLowStock } from './Stock'
 
 export default function Board() {
   const { role, branch } = useAuth()
   const [rows, setRows] = useState(null)
   const [spk, setSpk] = useState('') // '' | 'belum' | 'sudah'
   const [mobileCol, setMobileCol] = useState('antri')
+  const [lowStock, setLowStock] = useState(0)
+  const seeStock = can(role, 'viewStock')
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('work_orders').select(WO_SELECT)
       .eq('branch_id', branch.id).in('status', WO_ACTIVE).order('entered_at')
     setRows(data || [])
   }, [branch.id])
+
+  useEffect(() => {
+    if (seeStock) countLowStock(branch.id).then(setLowStock)
+  }, [seeStock, branch.id])
 
   useEffect(() => {
     load()
@@ -56,6 +63,12 @@ export default function Board() {
       {late.length > 0 && (
         <div className="alert alert-warn">
           {late.length} kendaraan sudah lebih dari {SPK_WARN_DAYS} hari belum terbit SPK: {late.map((w) => w.vehicle?.plate_number).join(', ')}
+        </div>
+      )}
+
+      {lowStock > 0 && (
+        <div className="alert alert-warn">
+          {lowStock} sparepart di bawah stok minimum. <Link to="/stok?filter=minimum">Lihat daftarnya →</Link>
         </div>
       )}
 

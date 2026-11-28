@@ -41,7 +41,7 @@ export default function Parts() {
 
   return (
     <div>
-      <PageHead title="Katalog Sparepart" sub="Harga beli & jual dicatat per batch saat barang masuk (mulai Minggu 2)">
+      <PageHead title="Katalog Sparepart" sub="Harga beli & jual dicatat per batch saat barang masuk (menu Stok)">
         {edit && <button className="btn btn-primary" onClick={() => setEditing(EMPTY)}>+ Sparepart</button>}
       </PageHead>
       <div className="filters">

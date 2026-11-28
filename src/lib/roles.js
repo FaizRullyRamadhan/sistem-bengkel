@@ -23,6 +23,8 @@ const RULES = {
   viewServices:   [P, KB, AD, FI],
   editServices:   [P, FI],
   viewBuyPrice:   [P, KB, FI, GU],
+  viewStock:      [P, KB, FI, GU],
+  editStock:      [P, GU],
   editMechanics:  [P, KB],
   settings:       [P],
 }

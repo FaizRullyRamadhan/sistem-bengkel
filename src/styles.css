@@ -379,3 +379,9 @@ input[data-touched]:invalid, select[data-touched]:invalid, textarea[data-touched
 .insurance-box { border: 1px dashed var(--line); border-radius: 10px; padding: 10px 12px 2px; margin: 4px 0 12px; }
 .insurance-box .seg { margin-bottom: 0; }
 .field .seg { align-self: flex-start; }
+
+/* ---------- Minggu 2: stok ---------- */
+.stat-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stat b.stat-money { font-size: 1.15rem; }
+tr.inactive td { color: var(--muted); }
+@media (max-width: 860px) { .stat-row-3 { grid-template-columns: 1fr; } }

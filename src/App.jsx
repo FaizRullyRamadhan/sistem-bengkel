@@ -21,6 +21,8 @@ import EstimateEditor from './pages/EstimateEditor'
 import EstimatePrint from './pages/EstimatePrint'
 import Mechanics from './pages/Mechanics'
 import Settings from './pages/Settings'
+import Stock from './pages/Stock'
+import StockCard from './pages/StockCard'
 
 export default function App() {
   if (!isConfigured) return <NotConfigured />
@@ -55,6 +57,8 @@ function Gate() {
         <Route path="kendaraan" element={<Vehicles />} />
         <Route path="kendaraan/:id" element={<VehicleDetail />} />
         <Route path="sparepart" element={<Parts />} />
+        <Route path="stok" element={guard('viewStock', <Stock />)} />
+        <Route path="stok/:id" element={guard('viewStock', <StockCard />)} />
         <Route path="jasa" element={guard('viewServices', <Services />)} />
         <Route path="mekanik" element={guard('editMechanics', <Mechanics />)} />
         <Route path="pengaturan" element={guard('settings', <Settings />)} />

@@ -10,6 +10,7 @@ const MENU = [
   { to: '/pelanggan', label: 'Pelanggan', icon: '☺', perm: 'viewCustomers' },
   { to: '/kendaraan', label: 'Kendaraan', icon: '⛟' },
   { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },
+  { to: '/stok', label: 'Stok', icon: '▤', perm: 'viewStock' },
   { to: '/jasa', label: 'Daftar Jasa', icon: '✦', perm: 'viewServices' },
   { to: '/mekanik', label: 'Mekanik', icon: '✋', perm: 'editMechanics' },
   { to: '/pengaturan', label: 'Pengaturan', icon: '⚑', perm: 'settings' },
