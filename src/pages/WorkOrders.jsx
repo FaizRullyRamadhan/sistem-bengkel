@@ -57,7 +57,7 @@ export default function WorkOrders() {
             <Link key={w.id} to={`/work-order/${w.id}`} className={'list-row wo-row ' + (w.has_spk ? 'is-spk' : 'no-spk')}>
               <strong className="plate">{w.vehicle?.plate_number}</strong>
               <div className="grow">
-                {w.number} <span className="muted small">· {tanggal(w.entered_at)}</span>
+                {w.number} {w.is_additional && <span className="badge badge-extra">Tambahan</span>} <span className="muted small">· {tanggal(w.entered_at)}</span>
                 <div className="muted small">{[w.vehicle?.brand, w.vehicle?.model].filter(Boolean).join(' ')} · {w.insurer?.name || w.customer?.name}{w.spk_number ? ' · SPK ' + w.spk_number : ''}</div>
               </div>
               <SpkBadge hasSpk={w.has_spk} />

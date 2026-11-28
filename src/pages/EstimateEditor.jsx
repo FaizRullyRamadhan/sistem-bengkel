@@ -11,6 +11,7 @@ import { PartPickerModal, ServicePickerModal, lineTotal } from '../components/It
 
 const EST_SELECT = `*, vehicle:vehicles(${VEHICLE_SELECT}), insurer:customers!estimates_insurer_id_fkey(id, name),
   work_order:work_orders!estimates_work_order_id_fkey(id, number, status),
+  parent_wo:work_orders!estimates_parent_work_order_id_fkey(id, number),
   estimate_items(*, part:parts(code))`
 
 export default function EstimateEditor() {
@@ -32,14 +33,19 @@ export default function EstimateEditor() {
   const load = useCallback(async () => {
     setError('')
     if (!id) {
-      const head = { status: 'draf', is_latest: true, revision: 0, vehicle: null, insurer_id: '', km: '', complaint: '', notes: '', discount_total: 0, work_order_id: sp.get('wo') || null, is_additional: false }
+      const head = { status: 'draf', is_latest: true, revision: 0, vehicle: null, insurer_id: '', km: '', complaint: '', notes: '', discount_total: 0, work_order_id: sp.get('wo') || null, is_additional: false, parent_work_order_id: null }
       const vid = sp.get('vehicle')
-      if (sp.get('wo')) {
-        const { data: wo } = await supabase.from('work_orders').select(`id, number, km_in, complaint, insurer_id, vehicle:vehicles(${VEHICLE_SELECT})`).eq('id', sp.get('wo')).single()
+      const woParam = sp.get('wo') || sp.get('parent')
+      if (woParam) {
+        const { data: wo } = await supabase.from('work_orders').select(`id, number, km_in, complaint, insurer_id, vehicle:vehicles(${VEHICLE_SELECT})`).eq('id', woParam).single()
         if (wo) {
-          Object.assign(head, { vehicle: wo.vehicle, km: wo.km_in ?? '', complaint: wo.complaint || '', insurer_id: wo.insurer_id || '', work_order: { id: wo.id, number: wo.number } })
-          head.is_additional = await woHasEstimate(wo.id)
-          if (head.is_additional) head.complaint = ''
+          Object.assign(head, { vehicle: wo.vehicle, km: wo.km_in ?? '', complaint: wo.complaint || '', insurer_id: wo.insurer_id || '' })
+          // Work order yang sudah punya estimasi -> estimasi ini menjadi pengerjaan tambahan (unit baru)
+          if (sp.get('parent') || await woHasEstimate(wo.id)) {
+            Object.assign(head, { is_additional: true, parent_work_order_id: wo.id, parent_wo: { id: wo.id, number: wo.number }, work_order_id: null, complaint: '' })
+          } else {
+            Object.assign(head, { work_order_id: wo.id, work_order: { id: wo.id, number: wo.number } })
+          }
         }
       } else if (vid) {
         const { data: v } = await supabase.from('vehicles').select(VEHICLE_SELECT).eq('id', vid).single()
@@ -91,7 +97,7 @@ export default function EstimateEditor() {
       }
       let estId = est.id
       if (!estId) {
-        const { data, error } = await supabase.from('estimates').insert({ ...head, branch_id: branch.id, work_order_id: est.work_order_id || null, is_additional: Boolean(est.is_additional) }).select('id').single()
+        const { data, error } = await supabase.from('estimates').insert({ ...head, branch_id: branch.id, work_order_id: est.work_order_id || null, is_additional: Boolean(est.is_additional), parent_work_order_id: est.parent_work_order_id || null }).select('id').single()
         if (error) throw error
         estId = data.id
       } else {
@@ -159,9 +165,9 @@ export default function EstimateEditor() {
       <div className="card">
         <div className="grid-2">
           <Field label="Kendaraan" required>
-            {editable && !est.id && !sp.get('wo') ? (
+            {editable && !est.id && !sp.get('wo') && !sp.get('parent') ? (
               <VehiclePicker value={est.vehicle} onChange={async (v) => {
-                const link = v ? await openWorkOrderFor(v.id) : { work_order: null, work_order_id: null, is_additional: false }
+                const link = v ? await openWorkOrderFor(v.id) : NO_LINK
                 setHead({ vehicle: v, km: v?.last_km ?? est.km, ...link })
               }} allowCreate={can(role, 'editCustomers')} />
             ) : (
@@ -186,10 +192,18 @@ export default function EstimateEditor() {
           <Field label="Keluhan / permintaan pelanggan"><textarea rows={2} value={est.complaint} onChange={(e) => setHead({ complaint: e.target.value })} disabled={!editable} /></Field>
           <Field label={est.is_additional ? 'Catatan pengerjaan tambahan' : 'Catatan'}><textarea rows={2} value={est.notes} onChange={(e) => setHead({ notes: e.target.value })} disabled={!editable} /></Field>
         </div>
-        {est.work_order && (
+        {est.is_additional && (
+          <div className="alert alert-extra">
+            <span className="badge badge-extra">Pengerjaan tambahan</span>{' '}
+            {est.work_order
+              ? <>Unit tambahan: work order <Link to={`/work-order/${est.work_order.id}`}>{est.work_order.number}</Link></>
+              : 'Saat dimasukkan, estimasi ini menjadi unit (work order) baru dengan No. SPK sendiri'}
+            {est.parent_wo && <>, tambahan dari <Link to={`/work-order/${est.parent_wo.id}`}>{est.parent_wo.number}</Link></>}.
+          </div>
+        )}
+        {!est.is_additional && est.work_order && (
           <p className="small">
-            {est.id ? 'Terhubung ke' : 'Kendaraan ini sedang di antrian. Estimasi akan masuk ke'} work order <Link to={`/work-order/${est.work_order.id}`}>{est.work_order.number}</Link>
-            {est.is_additional && ' sebagai estimasi tambahan'}.
+            {est.id ? 'Terhubung ke' : 'Kendaraan ini sedang di antrian. Estimasi akan masuk ke'} work order <Link to={`/work-order/${est.work_order.id}`}>{est.work_order.number}</Link>.
           </p>
         )}
       </div>
@@ -294,11 +308,19 @@ async function woHasEstimate(woId) {
 }
 
 // Jika kendaraan masih ada di antrian, estimasi otomatis ditautkan ke work order itu.
+const NO_LINK = { work_order: null, work_order_id: null, is_additional: false, parent_work_order_id: null, parent_wo: null }
+
+// Kendaraan masih di bengkel:
+// - ada work order tanpa estimasi -> estimasi utama untuk work order itu
+// - semua work order sudah punya estimasi -> pengerjaan tambahan (unit baru)
 async function openWorkOrderFor(vehicleId) {
-  const { data } = await supabase.from('work_orders').select('id, number')
+  const { data } = await supabase.from('work_orders').select('id, number, is_additional, estimates!estimates_work_order_id_fkey(id)')
     .eq('vehicle_id', vehicleId).in('status', ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai'])
-    .order('entered_at', { ascending: false }).limit(1)
-  const wo = data?.[0]
-  if (!wo) return { work_order: null, work_order_id: null, is_additional: false }
-  return { work_order: wo, work_order_id: wo.id, is_additional: await woHasEstimate(wo.id) }
+    .order('entered_at', { ascending: false })
+  const open = data || []
+  const empty = open.find((w) => !w.estimates?.length)
+  if (empty) return { ...NO_LINK, work_order: { id: empty.id, number: empty.number }, work_order_id: empty.id }
+  const parent = open.find((w) => !w.is_additional) || open[0]
+  if (parent) return { ...NO_LINK, is_additional: true, parent_work_order_id: parent.id, parent_wo: { id: parent.id, number: parent.number } }
+  return NO_LINK
 }

@@ -47,7 +47,7 @@ export default function Estimates() {
             <Link key={e.id} to={`/estimasi/${e.id}`} className="list-row">
               <strong className="plate">{e.vehicle?.plate_number}</strong>
               <div className="grow">
-                {e.is_additional && <span className="tag">Tambahan</span>} {e.number}{e.revision > 0 && <span className="muted"> · Rev {e.revision}</span>}
+                {e.is_additional && <span className="badge badge-extra">Tambahan</span>} {e.number}{e.revision > 0 && <span className="muted"> · Rev {e.revision}</span>}
                 <div className="muted small">{tanggal(e.estimate_date)} · {e.customer?.name}{e.insurer ? ' · ' + e.insurer.name : ''}</div>
               </div>
               <span className="nowrap">{rupiah(e.total)}</span>

@@ -23,7 +23,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
 4. Klik **Run** (atau Ctrl+Enter). Tunggu sampai muncul **Success. No rows returned**.
 
 5. Lakukan hal yang sama untuk file pembaruan berikutnya **sesuai urutan nomornya**, misalnya
-   [`002_estimasi_langsung_dan_tambahan.sql`](../supabase/migrations/002_estimasi_langsung_dan_tambahan.sql).
+   [`002_estimasi_langsung_dan_tambahan.sql`](../supabase/migrations/002_estimasi_langsung_dan_tambahan.sql), lalu
+   [`003_estimasi_tambahan_unit_baru.sql`](../supabase/migrations/003_estimasi_tambahan_unit_baru.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
@@ -112,7 +113,7 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 2. **Buat estimasi** dari halaman work order (+ Buat estimasi). Pilih sparepart dari katalog dan jasa dari daftar. Klik **Cetak / PDF** bila perlu dikirim ke pelanggan/asuransi.
 3. Klik **Masukkan ke work order**. Tidak perlu menunggu persetujuan pelanggan. Jika kendaraan sudah ada di antrian, estimasi masuk ke work order yang sama (nopol tidak dobel).
 4. Jika estimasi perlu diubah, klik **Buat revisi**, ubah, lalu **Simpan & perbarui work order**. Isi work order diganti dengan revisi terbaru. Versi lama tetap tersimpan di riwayat.
-5. Jika saat pengerjaan ditemukan pekerjaan lain, buka work order → **+ Estimasi tambahan**, isi **Catatan pengerjaan tambahan**, lalu **Masukkan ke work order**. Work order akan menampilkan estimasi utama dan estimasi tambahan secara terpisah.
+5. Jika saat pengerjaan ditemukan pekerjaan lain, buka work order → **+ Pengerjaan tambahan (unit baru)**, isi **Catatan pengerjaan tambahan**, lalu **Masukkan ke work order**. Pengerjaan tambahan menjadi **unit work order baru** dengan No. SPK sendiri, walaupun no. polisinya sama. Unit ini diberi penanda ungu **Pengerjaan tambahan** di papan antrian dan tertaut ke work order asalnya.
 6. Saat SPK terbit, buka work order → **Isi No. SPK** (Admin juga bisa). Kartu berubah hijau (**Sudah SPK**).
 7. Kepala Bengkel mengubah status: **Dikerjakan → Menunggu Sparepart → Selesai → Diambil**, dan memilih mekanik.
 8. Setelah **Diambil**, kendaraan hilang dari Papan Antrian. Datanya tetap tersimpan dan bisa dilihat di menu **Work Order** (pilih status "Diambil") atau di **Kendaraan → Riwayat servis**.
