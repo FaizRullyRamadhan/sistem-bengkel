@@ -1,0 +1,143 @@
+# Panduan Pemasangan (dari nol)
+
+Total waktu sekitar 30–45 menit. Semua layanan di bawah ini **gratis** untuk mulai.
+
+Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudflare.
+
+---
+
+## Langkah 1 — Buat project Supabase
+
+1. Buka https://supabase.com lalu **Start your project** dan daftar (bisa pakai akun GitHub).
+2. Klik **New project**.
+   - **Name:** `sistem-bengkel`
+   - **Database Password:** buat password yang kuat, **simpan baik-baik**.
+   - **Region:** pilih **Southeast Asia (Singapore)** supaya cepat dari Indonesia.
+3. Klik **Create new project** dan tunggu 1–2 menit sampai selesai.
+
+## Langkah 2 — Buat database (jalankan SQL)
+
+1. Di menu kiri Supabase, klik **SQL Editor**.
+2. Klik **New query** (atau tombol **+**).
+3. Buka file [`supabase/migrations/001_mvp_minggu1.sql`](../supabase/migrations/001_mvp_minggu1.sql) di GitHub, klik ikon **Copy raw file**, lalu tempel seluruh isinya ke SQL Editor.
+4. Klik **Run** (atau Ctrl+Enter). Tunggu sampai muncul **Success. No rows returned**.
+
+> Jalankan file ini **sekali saja**. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
+> Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
+
+Setelah berhasil, di menu **Table Editor** akan terlihat tabel seperti `customers`, `vehicles`, `work_orders`, dan lain-lain.
+
+## Langkah 3 — Atur login (Authentication)
+
+1. Menu kiri **Authentication** → **Sign In / Providers** (di versi lama: **Providers → Email**).
+2. Pastikan **Email** aktif.
+3. **Matikan "Confirm email"** lalu **Save**.
+   Ini supaya akun yang dibuat Pemilik dari dalam aplikasi bisa langsung dipakai login tanpa klik link di email.
+4. Biarkan **"Allow new users to sign up"** tetap aktif (dipakai fitur tambah pengguna di aplikasi).
+   Aman: orang asing yang mendaftar sendiri tidak bisa melihat data apa pun sampai Pemilik memberi peran.
+
+## Langkah 4 — Buat akun Pemilik (akun pertama)
+
+1. Menu **Authentication** → **Users** → **Add user** → **Create new user**.
+2. Isi email dan password Anda, centang **Auto Confirm User**, klik **Create user**.
+
+**Akun pertama otomatis menjadi Pemilik** dan terhubung ke "Cabang Utama". Pengguna lain nanti dibuat dari dalam aplikasi.
+
+## Langkah 5 — Ambil alamat & kunci Supabase
+
+1. Klik **Project Settings** (ikon gerigi) → **Data API** atau **API Keys** (namanya bisa sedikit berbeda).
+2. Catat dua hal ini:
+   - **Project URL**, contoh `https://abcdefgh.supabase.co`
+   - **anon public key** (atau **Publishable key** yang diawali `sb_publishable_...`)
+
+> ⚠️ Jangan pernah memakai **service_role** / **secret key** di aplikasi. Kunci itu bisa membuka semua data.
+
+## Langkah 6 — Pasang aplikasi di Cloudflare
+
+> Pastikan PR sudah di-**merge** ke branch `main` dulu, karena Cloudflare mengambil kode dari `main`.
+
+1. Buka https://dash.cloudflare.com dan daftar / masuk.
+2. Menu **Workers & Pages** → **Create** → **Import a repository** (Connect to Git).
+3. Hubungkan akun GitHub, pilih repo **sistem-bengkel**.
+4. Isi pengaturan (biarkan yang lain seperti bawaan):
+   - **Project name:** `sistem-bengkel`
+   - **Build command:** `npm run build`
+   - **Deploy command:** `npx wrangler deploy`
+   - **Preview command:** `npx wrangler preview` (biarkan)
+   - **Path:** `/` (biarkan)
+   - **API token:** biarkan *Create new token* (dibuat otomatis)
+5. Di bagian **Variable name / Variable value**, tambahkan 2 variabel (klik tambah untuk variabel kedua):
+
+   | Variable name | Variable value |
+   |---|---|
+   | `VITE_SUPABASE_URL` | Project URL dari langkah 5 |
+   | `VITE_SUPABASE_ANON_KEY` | anon / publishable key dari langkah 5 |
+
+6. Klik **Deploy**. Tunggu 1–3 menit.
+7. Setelah selesai, Anda mendapat alamat seperti `https://sistem-bengkel.<nama-akun>.workers.dev`. Itulah alamat aplikasinya.
+
+Jika aplikasi menampilkan **"Aplikasi belum tersambung ke Supabase"**, berarti kedua variabel belum terbaca saat build. Perbaiki di:
+**Workers & Pages → sistem-bengkel → Settings → Build → Variables and secrets** → tambahkan kedua variabel di atas → lalu **Deployments → Retry / Redeploy** (atau tunggu push berikutnya ke `main`).
+
+Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflare otomatis memasang versi terbaru.
+
+## Langkah 7 — Sambungkan alamat aplikasi ke Supabase
+
+1. Kembali ke Supabase → **Authentication** → **URL Configuration**.
+2. **Site URL:** isi alamat dari langkah 6 (misalnya `https://sistem-bengkel.<nama-akun>.workers.dev`). Klik **Save**.
+
+## Langkah 8 — Mulai pakai
+
+1. Buka alamat aplikasi, login dengan akun Pemilik.
+2. **Pengaturan → Cabang:** lengkapi nama bengkel, alamat, telepon (dipakai di cetakan estimasi).
+3. **Pengaturan → Pengguna → + Pengguna:** buat akun untuk Kepala Bengkel, Admin, Finance, Gudang. Berikan email & password awal ke masing-masing.
+4. **Mekanik:** tambahkan nama-nama mekanik.
+5. **Daftar Jasa** (Pemilik/Finance) dan **Katalog Sparepart** (Pemilik/Gudang): isi data awal.
+6. **Pelanggan:** tambahkan perusahaan asuransi dengan jenis **Asuransi**, supaya bisa dipilih di estimasi dan work order.
+
+## Pasang di HP Android
+
+1. Buka alamat aplikasi di **Chrome**.
+2. Ketuk menu **⋮** → **Tambahkan ke layar utama** / **Instal aplikasi**.
+3. Ikon "Bengkel" akan muncul seperti aplikasi biasa.
+
+---
+
+## Alur kerja harian
+
+1. **Kendaraan masuk** (Papan Antrian → + Kendaraan masuk). Kendaraan langsung masuk antrian dengan status **Belum SPK** (kartu oranye).
+2. **Buat estimasi** dari halaman work order (+ Buat estimasi). Pilih sparepart dari katalog dan jasa dari daftar. Klik **Cetak / PDF** untuk dikirim ke pelanggan/asuransi.
+3. Jika pelanggan/asuransi minta perubahan setelah estimasi dikirim, klik **Buat revisi**. Versi lama tetap tersimpan.
+4. Setelah disetujui, klik **Disetujui pelanggan** lalu **Terapkan ke work order**.
+5. Saat SPK terbit, buka work order → **Isi No. SPK** (Admin juga bisa). Kartu berubah hijau (**Sudah SPK**).
+6. Kepala Bengkel mengubah status: **Dikerjakan → Menunggu Sparepart → Selesai → Diambil**, dan memilih mekanik.
+
+## Hak akses per peran (ringkas)
+
+| | Pemilik | Kepala Bengkel | Admin | Finance | Gudang |
+|---|---|---|---|---|---|
+| Pelanggan & kendaraan | ubah | ubah | ubah | lihat | lihat no. polisi saja |
+| Estimasi | ubah | ubah | ubah | lihat | lihat |
+| Isi No. SPK | ✓ | ✓ | ✓ | – | – |
+| Work order & status | ubah | ubah | lihat | lihat | lihat |
+| Katalog sparepart | ubah | lihat | lihat | lihat | ubah |
+| Daftar jasa | ubah | lihat | lihat | ubah | – |
+| Mekanik | ubah | ubah | – | – | – |
+| Pengaturan & pengguna | ✓ | – | – | – | – |
+
+Catatan: Gudang perlu melihat no. polisi di work order, jadi data kendaraan bisa dilihat Gudang, tetapi data pelanggan (nama, HP, alamat) tidak. Admin bisa melihat sisa stok & harga jual saat membuat estimasi, tetapi tidak bisa melihat harga beli.
+
+## Biaya
+
+- Supabase **Free**: cukup untuk pembangunan dan uji coba. **Perhatian:** project Free otomatis dijeda jika 7 hari tidak dipakai. Saat sudah dipakai operasional, naikkan ke **Pro** (sekitar $25/bulan) di **Project Settings → Billing**.
+- Cloudflare Workers (static assets): gratis.
+
+## Jika ada masalah
+
+| Gejala | Penyebab & solusi |
+|---|---|
+| Halaman "Aplikasi belum tersambung ke Supabase" | Variabel `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` belum diisi sebagai *build variable* atau salah nama. Perbaiki di Settings → Build → Variables and secrets, lalu deploy ulang. |
+| "Email atau password salah" | Cek di Supabase → Authentication → Users apakah akunnya ada dan sudah confirmed. |
+| "Akun belum aktif" | Pemilik belum memberi peran. Pemilik buka Pengaturan → Pengguna dan pilih perannya. |
+| Pengguna baru tidak bisa login | "Confirm email" masih aktif (langkah 3). Matikan, atau konfirmasi manual di Authentication → Users. |
+| Aplikasi tidak bisa dibuka setelah lama tidak dipakai | Project Supabase Free dijeda. Buka dashboard Supabase dan klik **Restore project**. |

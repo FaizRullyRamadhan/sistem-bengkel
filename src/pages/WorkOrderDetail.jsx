@@ -1,0 +1,285 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { supabase, errMsg } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { can, WO_STATUS, NEEDS_SPK, EST_STATUS } from '../lib/roles'
+import { num, rupiah, tanggal, tanggalJam, today } from '../lib/format'
+import { fetchMechanics } from '../lib/queries'
+import { WO_SELECT } from '../lib/wo'
+import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast } from '../components/ui'
+import { MechanicChecks } from './WorkOrderNew'
+
+const FLOW = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
+
+export default function WorkOrderDetail() {
+  const { id } = useParams()
+  const { role, branch } = useAuth()
+  const toast = useToast()
+  const [w, setW] = useState(null)
+  const [mechanics, setMechanics] = useState([])
+  const [error, setError] = useState('')
+  const [spkOpen, setSpkOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('work_orders')
+      .select(`${WO_SELECT}, work_order_items(*), estimates!estimates_work_order_id_fkey(id, number, revision, status, total, is_latest)`)
+      .eq('id', id).single()
+    if (error) return setError(errMsg(error))
+    setW(data)
+  }, [id])
+  useEffect(() => { load() }, [load])
+  useEffect(() => { fetchMechanics(branch.id).then(setMechanics) }, [branch.id])
+
+  if (!w) return error ? <ErrorBox error={error} /> : <Loading />
+
+  const editWo = can(role, 'editWorkOrders')
+  const editSpk = can(role, 'editSpk')
+  const mechIds = (w.work_order_mechanics || []).map((m) => m.mechanic?.id).filter(Boolean)
+  const items = (w.work_order_items || []).sort((a, b) => a.sort_order - b.sort_order)
+  const ests = (w.estimates || []).filter((e) => e.is_latest)
+  const closed = w.status === 'diambil' || w.status === 'batal'
+
+  async function setStatus(status) {
+    if (NEEDS_SPK.includes(status) && !w.has_spk) {
+      setError('Kendaraan belum SPK. Isi No. SPK dulu sebelum mulai dikerjakan.')
+      if (editSpk) setSpkOpen(true)
+      return
+    }
+    if (status === 'batal' && !window.confirm('Batalkan work order ini?')) return
+    setBusy(true); setError('')
+    const { error } = await supabase.from('work_orders').update({ status }).eq('id', w.id)
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    toast('Status: ' + WO_STATUS[status])
+    load()
+  }
+
+  async function setMechs(ids) {
+    setError('')
+    const del = await supabase.from('work_order_mechanics').delete().eq('work_order_id', w.id)
+    if (del.error) return setError(errMsg(del.error))
+    if (ids.length) {
+      const { error } = await supabase.from('work_order_mechanics').insert(ids.map((m) => ({ work_order_id: w.id, mechanic_id: m })))
+      if (error) return setError(errMsg(error))
+    }
+    load()
+  }
+
+  async function openSpkFile() {
+    const { data, error } = await supabase.storage.from('spk').createSignedUrl(w.spk_file_path, 300)
+    if (error) return setError(errMsg(error))
+    window.open(data.signedUrl, '_blank', 'noopener')
+  }
+
+  const total = items.reduce((s, i) => s + Number(i.line_total), 0)
+
+  return (
+    <div>
+      <PageHead title={<><span className="plate plate-lg">{w.vehicle?.plate_number}</span> <SpkBadge hasSpk={w.has_spk} /></>}
+        sub={`${w.number} · ${[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' ')}`}>
+        <StatusBadge status={w.status} labels={WO_STATUS} />
+      </PageHead>
+      <ErrorBox error={error} />
+
+      {/* STATUS */}
+      <div className="card">
+        <h3 className="section-title">Status pengerjaan</h3>
+        <div className="stepper">
+          {FLOW.map((s) => {
+            const locked = NEEDS_SPK.includes(s) && !w.has_spk
+            return (
+              <button key={s} className={'step' + (w.status === s ? ' current' : '') + (locked ? ' locked' : '')}
+                disabled={!editWo || busy || w.status === s || w.status === 'batal'} onClick={() => setStatus(s)}
+                title={locked ? 'Isi No. SPK dulu' : ''}>
+                {locked && '🔒 '}{WO_STATUS[s]}
+              </button>
+            )
+          })}
+        </div>
+        {!w.has_spk && <p className="small warn-text">Kendaraan belum SPK: boleh antri, tetapi belum bisa dikerjakan sampai No. SPK diisi.</p>}
+        {w.status === 'batal' && <p className="small muted">Work order ini dibatalkan.</p>}
+        {editWo && !closed && <button className="btn btn-link danger" onClick={() => setStatus('batal')}>Batalkan work order</button>}
+      </div>
+
+      <div className="grid-2 cols-cards">
+        {/* SPK */}
+        <div className={'card spk-card ' + (w.has_spk ? 'is-spk' : 'no-spk')}>
+          <div className="section-head tight">
+            <h3 className="section-title">SPK</h3>
+            {editSpk && w.status !== 'batal' && <button className="btn btn-sm" onClick={() => setSpkOpen(true)}>{w.has_spk ? 'Ubah' : 'Isi No. SPK'}</button>}
+          </div>
+          {w.has_spk ? (
+            <dl className="dl">
+              <dt>No. SPK</dt><dd><b>{w.spk_number}</b></dd>
+              <dt>Tanggal</dt><dd>{tanggal(w.spk_date)}</dd>
+              <dt>Pemberi</dt><dd>{w.spk_issuer === 'asuransi' ? 'Asuransi' : 'Pelanggan'}{w.spk_issuer_name ? ' · ' + w.spk_issuer_name : ''}</dd>
+              {w.claim_number && <><dt>No. Klaim</dt><dd>{w.claim_number}</dd></>}
+              {w.spk_file_path && <><dt>File</dt><dd><button className="btn btn-link" onClick={openSpkFile}>Lihat file SPK</button></dd></>}
+            </dl>
+          ) : <p className="muted">Belum ada SPK.</p>}
+        </div>
+
+        {/* INFO */}
+        <div className="card">
+          <div className="section-head tight">
+            <h3 className="section-title">Data kendaraan masuk</h3>
+            {editWo && <button className="btn btn-sm" onClick={() => setNotesOpen(true)}>Ubah</button>}
+          </div>
+          <dl className="dl">
+            <dt>Pelanggan</dt><dd>{w.customer?.name || '–'} {w.customer?.phone && <span className="muted">· {w.customer.phone}</span>}</dd>
+            <dt>Asuransi</dt><dd>{w.insurer?.name || '–'}</dd>
+            <dt>KM masuk</dt><dd>{w.km_in ? num(w.km_in) : '–'}</dd>
+            <dt>No. PO</dt><dd>{w.po_number || '–'}</dd>
+            <dt>Keluhan</dt><dd className="pre">{w.complaint || '–'}</dd>
+            <dt>Catatan kerja</dt><dd className="pre">{w.work_notes || '–'}</dd>
+          </dl>
+          <Link className="small" to={`/kendaraan/${w.vehicle?.id}`}>Riwayat kendaraan →</Link>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3 className="section-title">Mekanik</h3>
+        <MechanicChecks mechanics={mechanics} value={mechIds} onChange={setMechs} disabled={!editWo || closed} />
+      </div>
+
+      <div className="card">
+        <div className="section-head tight">
+          <h3 className="section-title">Estimasi</h3>
+          {can(role, 'editEstimates') && !closed && <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>+ Buat estimasi</Link>}
+        </div>
+        {!ests.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : (
+          <div className="list">
+            {ests.map((e) => (
+              <Link key={e.id} to={`/estimasi/${e.id}`} className="list-row">
+                <span className="grow">{e.number}{e.revision > 0 && ` · Rev ${e.revision}`}</span>
+                <span>{rupiah(e.total)}</span>
+                <StatusBadge status={e.status} labels={EST_STATUS} />
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3 className="section-title">Sparepart & jasa (dari estimasi disetujui)</h3>
+        {!items.length ? <p className="muted">Belum ada. Setujui estimasi lalu klik "Jadikan / Terapkan ke work order".</p> : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></tr></thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={i.id}>
+                    <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
+                    <td className="r">{num(i.qty)} {i.unit || ''}</td><td className="r">{rupiah(i.unit_price)}</td>
+                    <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
+                  </tr>
+                ))}
+                <tr className="sub"><td colSpan={4} className="r">Total (sebelum diskon total & PPN)</td><td className="r"><b>{rupiah(total)}</b></td></tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <h3 className="section-title">Waktu</h3>
+        <dl className="dl">
+          <dt>Masuk</dt><dd>{tanggalJam(w.entered_at)}</dd>
+          <dt>Mulai dikerjakan</dt><dd>{tanggalJam(w.started_at)}</dd>
+          <dt>Selesai</dt><dd>{tanggalJam(w.finished_at)}</dd>
+          <dt>Diambil</dt><dd>{tanggalJam(w.picked_up_at)}</dd>
+        </dl>
+      </div>
+
+      {spkOpen && <SpkModal w={w} onClose={() => setSpkOpen(false)} onSaved={() => { setSpkOpen(false); setError(''); toast('SPK disimpan'); load() }} />}
+      {notesOpen && <NotesModal w={w} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
+    </div>
+  )
+}
+
+function SpkModal({ w, onClose, onSaved }) {
+  const [f, setF] = useState({
+    number: w.spk_number || '',
+    date: w.spk_date || today(),
+    issuer: w.spk_issuer || (w.insurer ? 'asuransi' : 'pelanggan'),
+    issuerName: w.spk_issuer_name || (w.insurer?.name || w.customer?.name || ''),
+    claim: w.claim_number || '',
+  })
+  const [file, setFile] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    try {
+      let path = null
+      if (file) {
+        const safe = file.name.replace(/[^\w.-]/g, '_')
+        path = `${w.id}/${Date.now()}-${safe}`
+        const { error } = await supabase.storage.from('spk').upload(path, file, { contentType: file.type })
+        if (error) throw error
+      }
+      const { error } = await supabase.rpc('set_spk', {
+        p_work_order_id: w.id, p_spk_number: f.number, p_spk_date: f.date || null,
+        p_issuer: f.issuer, p_issuer_name: f.issuerName, p_file_path: path, p_claim_number: f.claim,
+      })
+      if (error) throw error
+      onSaved()
+    } catch (err) { setError(errMsg(err)) }
+    setBusy(false)
+  }
+
+  return (
+    <Modal title="SPK" onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="spk-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan SPK'}</button></>}>
+      <form id="spk-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <Field label="No. SPK" required><input value={f.number} onChange={(e) => setF({ ...f, number: e.target.value })} required={!w.has_spk} autoFocus /></Field>
+        <div className="grid-2">
+          <Field label="Tanggal SPK"><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field>
+          <Field label="Diterbitkan oleh">
+            <select value={f.issuer} onChange={(e) => setF({ ...f, issuer: e.target.value })}>
+              <option value="pelanggan">Pelanggan</option>
+              <option value="asuransi">Asuransi</option>
+            </select>
+          </Field>
+        </div>
+        <Field label={f.issuer === 'asuransi' ? 'Nama asuransi' : 'Nama pemberi SPK'}><input value={f.issuerName} onChange={(e) => setF({ ...f, issuerName: e.target.value })} /></Field>
+        {f.issuer === 'asuransi' && <Field label="No. Klaim"><input value={f.claim} onChange={(e) => setF({ ...f, claim: e.target.value })} /></Field>}
+        <Field label="Foto / PDF SPK (opsional)" hint={w.spk_file_path ? 'Sudah ada file. Unggah lagi untuk mengganti.' : ''}>
+          <input type="file" accept="image/*,application/pdf" onChange={(e) => setFile(e.target.files?.[0] || null)} />
+        </Field>
+      </form>
+    </Modal>
+  )
+}
+
+function NotesModal({ w, onClose, onSaved }) {
+  const [f, setF] = useState({ km_in: w.km_in ?? '', complaint: w.complaint || '', work_notes: w.work_notes || '', po_number: w.po_number || '' })
+  const [error, setError] = useState('')
+  async function save(e) {
+    e.preventDefault()
+    const { error } = await supabase.from('work_orders').update({
+      km_in: f.km_in === '' ? null : Number(f.km_in), complaint: f.complaint || null, work_notes: f.work_notes || null, po_number: f.po_number || null,
+    }).eq('id', w.id)
+    if (error) return setError(errMsg(error))
+    onSaved()
+  }
+  return (
+    <Modal title="Ubah data work order" onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="notes-form">Simpan</button></>}>
+      <form id="notes-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="grid-2">
+          <Field label="KM masuk"><NumberInput value={f.km_in} onChange={(x) => setF({ ...f, km_in: x })} step={1} /></Field>
+          <Field label="No. PO"><input value={f.po_number} onChange={(e) => setF({ ...f, po_number: e.target.value })} /></Field>
+        </div>
+        <Field label="Keluhan pelanggan"><textarea rows={3} value={f.complaint} onChange={(e) => setF({ ...f, complaint: e.target.value })} /></Field>
+        <Field label="Catatan pengerjaan"><textarea rows={4} value={f.work_notes} onChange={(e) => setF({ ...f, work_notes: e.target.value })} /></Field>
+      </form>
+    </Modal>
+  )
+}
