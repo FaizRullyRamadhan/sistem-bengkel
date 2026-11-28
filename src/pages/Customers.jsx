@@ -17,7 +17,7 @@ export default function Customers() {
 
   useEffect(() => {
     const h = setTimeout(async () => {
-      let q = supabase.from('customers').select('*, vehicles(id, plate_number)').order('name').limit(100)
+      let q = supabase.from('customers').select('*, vehicles!vehicles_customer_id_fkey(id, plate_number)').order('name').limit(100)
       if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},phone.ilike.${likeTerm(term)}`)
       if (type) q = q.eq('type', type)
       const { data } = await q

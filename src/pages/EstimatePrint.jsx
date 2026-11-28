@@ -45,6 +45,7 @@ export default function EstimatePrint() {
             <div className="small">{d.customer?.phone}</div>
             <div className="small">{d.customer?.address}</div>
             {d.insurer && <div className="small">Asuransi: <b>{d.insurer.name}</b></div>}
+            {d.insurer && d.insured_name && <div className="small">Tertanggung: <b>{d.insured_name}</b></div>}
           </div>
           <div>
             <div className="small muted">Kendaraan</div>

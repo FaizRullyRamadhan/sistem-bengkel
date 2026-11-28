@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { likeTerm } from '../lib/format'
 import { CUSTOMER_TYPE } from '../lib/roles'
+import { fetchInsurers, resolveInsurer } from '../lib/queries'
 import { Field, Modal, ErrorBox, NumberInput } from './ui'
 
-export const EMPTY_VEHICLE = { plate_number: '', brand: '', model: '', year: '', color: '', chassis_number: '', engine_number: '', last_km: '', notes: '' }
+export const EMPTY_VEHICLE = { plate_number: '', brand: '', model: '', year: '', color: '', chassis_number: '', engine_number: '', last_km: '', notes: '', insured: false, insurer_name: '', insured_name: '' }
 export const EMPTY_CUSTOMER = { type: 'perorangan', name: '', phone: '', email: '', address: '', contact_person: '', notes: '' }
 
 export function cleanVehicle(v) {
@@ -18,9 +19,10 @@ export function cleanVehicle(v) {
   }
 }
 
-export function VehicleFields({ v, set }) {
+export function VehicleFields({ v, set, ownerName }) {
   const up = (k) => (e) => set({ ...v, [k]: e.target.value })
   return (
+    <>
     <div className="grid-2">
       <Field label="No. Polisi" required><input value={v.plate_number} onChange={up('plate_number')} placeholder="B 1234 CD" required style={{ textTransform: 'uppercase' }} /></Field>
       <Field label="Merek"><input value={v.brand || ''} onChange={up('brand')} placeholder="Toyota" /></Field>
@@ -31,6 +33,57 @@ export function VehicleFields({ v, set }) {
       <Field label="No. Rangka"><input value={v.chassis_number || ''} onChange={up('chassis_number')} /></Field>
       <Field label="No. Mesin"><input value={v.engine_number || ''} onChange={up('engine_number')} /></Field>
     </div>
+    <InsuranceFields value={v} onChange={(x) => set({ ...v, ...x })} ownerName={ownerName} />
+    </>
+  )
+}
+
+// ---------- Asuransi & nama tertanggung ----------
+// value: { insured: bool, insurer_name, insured_name }
+export function insuranceFrom(row) {
+  return {
+    insured: Boolean(row?.insurer_id),
+    insurer_name: row?.insurer?.name || '',
+    insured_name: row?.insured_name || '',
+  }
+}
+
+// Ubah isian form menjadi kolom tabel: { insurer_id, insured_name }
+export async function resolveInsurance(ins) {
+  if (!ins?.insured) return { insurer_id: null, insured_name: null }
+  return { insurer_id: await resolveInsurer(ins.insurer_name), insured_name: (ins.insured_name || '').trim() || null }
+}
+
+let insurerCache = null
+export function InsuranceFields({ value, onChange, ownerName, disabled }) {
+  const [insurers, setInsurers] = useState(insurerCache || [])
+  useEffect(() => { fetchInsurers().then((d) => { insurerCache = d; setInsurers(d) }) }, [])
+  const setInsured = (on) => onChange({ insured: on, insured_name: on && !value.insured_name ? (ownerName || '') : value.insured_name })
+  const known = insurers.some((i) => i.name.toLowerCase() === (value.insurer_name || '').trim().toLowerCase())
+  return (
+    <div className="insurance-box">
+      <div className="field">
+        <span className="field-label">Diasuransikan?</span>
+        <div className="seg">
+          <button type="button" disabled={disabled} className={!value.insured ? 'on' : ''} onClick={() => setInsured(false)}>Tidak (bayar sendiri)</button>
+          <button type="button" disabled={disabled} className={value.insured ? 'on' : ''} onClick={() => setInsured(true)}>Ya, asuransi</button>
+        </div>
+      </div>
+      {value.insured && (
+        <div className="grid-2">
+          <Field label="Nama asuransi" required
+            hint={value.insurer_name?.trim() && !known ? 'Asuransi baru, akan ditambahkan otomatis ke daftar pelanggan' : null}>
+            <input list="insurer-list" value={value.insurer_name || ''} disabled={disabled} required placeholder="Ketik atau pilih asuransi"
+              onChange={(e) => onChange({ insurer_name: e.target.value })} />
+            <datalist id="insurer-list">{insurers.map((i) => <option key={i.id} value={i.name} />)}</datalist>
+          </Field>
+          <Field label="Nama tertanggung" required hint="Perorangan atau perusahaan yang tercantum di polis">
+            <input value={value.insured_name || ''} disabled={disabled} required placeholder={ownerName || 'Nama di polis'}
+              onChange={(e) => onChange({ insured_name: e.target.value })} />
+          </Field>
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -40,7 +93,7 @@ export function CustomerFields({ c, set }) {
     <div className="grid-2">
       <Field label="Jenis" required>
         <select value={c.type} onChange={up('type')}>
-          {Object.entries(CUSTOMER_TYPE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          {Object.entries(CUSTOMER_TYPE).filter(([k]) => k !== 'asuransi' || c.type === 'asuransi').map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
       </Field>
       <Field label="Nama" required><input value={c.name} onChange={up('name')} required /></Field>
@@ -92,9 +145,10 @@ export function QuickVehicleModal({ onClose, onSaved, initialCustomer }) {
         cust = data
       }
       if (!cust) throw new Error('Pilih pelanggan dulu')
-      const { data, error } = await supabase.from('vehicles').insert({ ...cleanVehicle(vehicle), customer_id: cust.id }).select('*').single()
+      const ins = await resolveInsurance(vehicle)
+      const { data, error } = await supabase.from('vehicles').insert({ ...cleanVehicle(vehicle), ...ins, customer_id: cust.id }).select('*').single()
       if (error) throw error
-      onSaved({ ...data, customer: cust })
+      onSaved({ ...data, customer: cust, insurer: ins.insurer_id ? { id: ins.insurer_id, name: vehicle.insurer_name.trim() } : null })
     } catch (err) {
       setError(errMsg(err))
     }
@@ -131,7 +185,7 @@ export function QuickVehicleModal({ onClose, onSaved, initialCustomer }) {
           </>
         ))}
         <h3 className="section-title">Data kendaraan</h3>
-        <VehicleFields v={vehicle} set={setVehicle} />
+        <VehicleFields v={vehicle} set={setVehicle} ownerName={mode === 'new' ? newCust.name : customer?.name} />
       </form>
     </Modal>
   )

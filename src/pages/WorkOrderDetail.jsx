@@ -8,6 +8,7 @@ import { fetchMechanics } from '../lib/queries'
 import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast } from '../components/ui'
 import { MechanicChecks } from './WorkOrderNew'
+import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 
 const FLOW = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
 
@@ -153,7 +154,8 @@ export default function WorkOrderDetail() {
           </div>
           <dl className="dl">
             <dt>Pelanggan</dt><dd>{w.customer?.name || '–'} {w.customer?.phone && <span className="muted">· {w.customer.phone}</span>}</dd>
-            <dt>Asuransi</dt><dd>{w.insurer?.name || '–'}</dd>
+            <dt>Asuransi</dt><dd>{w.insurer?.name || 'Tidak (bayar sendiri)'}</dd>
+            {w.insurer && <><dt>Tertanggung</dt><dd>{w.insured_name || '–'}</dd></>}
             <dt>KM masuk</dt><dd>{w.km_in ? num(w.km_in) : '–'}</dd>
             <dt>No. PO</dt><dd>{w.po_number || '–'}</dd>
             <dt>Keluhan</dt><dd className="pre">{w.complaint || '–'}</dd>
@@ -285,14 +287,18 @@ function SpkModal({ w, onClose, onSaved }) {
 }
 
 function NotesModal({ w, onClose, onSaved }) {
-  const [f, setF] = useState({ km_in: w.km_in ?? '', complaint: w.complaint || '', work_notes: w.work_notes || '', po_number: w.po_number || '' })
+  const [f, setF] = useState({ km_in: w.km_in ?? '', complaint: w.complaint || '', work_notes: w.work_notes || '', po_number: w.po_number || '', ...insuranceFrom(w) })
   const [error, setError] = useState('')
   async function save(e) {
     e.preventDefault()
-    const { error } = await supabase.from('work_orders').update({
-      km_in: f.km_in === '' ? null : Number(f.km_in), complaint: f.complaint || null, work_notes: f.work_notes || null, po_number: f.po_number || null,
-    }).eq('id', w.id)
-    if (error) return setError(errMsg(error))
+    try {
+      const ins = await resolveInsurance(f)
+      const { error } = await supabase.from('work_orders').update({
+        km_in: f.km_in === '' ? null : Number(f.km_in), complaint: f.complaint || null, work_notes: f.work_notes || null, po_number: f.po_number || null,
+        ...ins,
+      }).eq('id', w.id)
+      if (error) throw error
+    } catch (err) { return setError(errMsg(err)) }
     onSaved()
   }
   return (
@@ -300,6 +306,7 @@ function NotesModal({ w, onClose, onSaved }) {
       footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="notes-form">Simpan</button></>}>
       <form id="notes-form" onSubmit={save}>
         <ErrorBox error={error} />
+        <InsuranceFields value={f} onChange={(x) => setF({ ...f, ...x })} ownerName={w.customer?.name} />
         <div className="grid-2">
           <Field label="KM masuk"><NumberInput value={f.km_in} onChange={(x) => setF({ ...f, km_in: x })} step={1} /></Field>
           <Field label="No. PO"><input value={f.po_number} onChange={(e) => setF({ ...f, po_number: e.target.value })} /></Field>
