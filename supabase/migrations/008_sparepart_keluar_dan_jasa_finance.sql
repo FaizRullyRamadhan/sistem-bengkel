@@ -27,6 +27,14 @@ update public.work_orders w
    set discount_total = coalesce((select sum(e.discount_total) from public.estimates e
                                    where e.work_order_id = w.id and e.is_latest and e.status = 'disetujui'), 0);
 
+-- Work order yang SUDAH Selesai/Diambil sebelum pembaruan ini: sparepart-nya dianggap
+-- sudah keluar (sebelum stok dicatat di sistem), supaya tetap bisa dibuatkan invoice.
+update public.work_order_items i
+   set stock_confirmed_at = now()
+  from public.work_orders w
+ where w.id = i.work_order_id and w.status in ('selesai','diambil')
+   and i.item_type = 'sparepart' and i.stock_confirmed_at is null;
+
 -- ---------------------------------------------------------------------
 -- 1. Kunci baris yang sudah keluar dari stok
 -- ---------------------------------------------------------------------
@@ -89,6 +97,14 @@ declare v_i public.work_order_items; v_b public.stock_batches;
 begin
   select * into v_i from public.work_order_items where id = p_item for update;
   if v_i.stock_confirmed_at is null then return; end if;
+  perform set_config('bengkel.stock_op', '1', true);
+  if v_i.batch_id is null or v_i.stock_movement_id is null then
+    -- baris lama (sebelum stok dicatat di sistem): cukup buka kuncinya
+    update public.work_order_items set stock_confirmed_at = null, stock_movement_id = null where id = p_item;
+    perform set_config('bengkel.stock_op', '', true);
+    return;
+  end if;
+  perform set_config('bengkel.stock_op', '', true);
   select * into v_b from public.stock_batches where id = v_i.batch_id for update;
   update public.stock_batches set qty_remaining = qty_remaining + v_i.qty where id = v_b.id;
   insert into public.stock_movements (branch_id, part_id, batch_id, movement_type, qty, ref_table, ref_id, notes)

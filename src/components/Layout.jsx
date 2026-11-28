@@ -8,7 +8,7 @@ const MENU = [
   { to: '/work-order', label: 'Work Order', icon: '☰' },
   { to: '/estimasi', label: 'Estimasi', icon: '✎', perm: 'viewEstimates' },
   { to: '/invoice', label: 'Invoice', icon: '◫', perm: 'viewInvoices' },
-  { to: '/laporan', label: 'Laporan', icon: '◔', perm: 'viewReports' },
+  { to: '/laporan', label: 'Laporan', icon: '▥', perm: 'viewReports' },
   { to: '/pelanggan', label: 'Pelanggan', icon: '☺', perm: 'viewCustomers' },
   { to: '/kendaraan', label: 'Kendaraan', icon: '⛟' },
   { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },

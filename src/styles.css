@@ -422,7 +422,8 @@ input.num-in { max-width: 130px; text-align: right; margin-left: auto; }
 .inv-cost { border-collapse: collapse; width: 100%; max-width: 640px; }
 .inv-cost td { padding: 1px 6px 1px 0; vertical-align: top; }
 .inv-cost td.r { text-align: right; width: 140px; white-space: nowrap; }
-.inv-cost-k { width: 250px; }
+.inv-cost-k { width: 200px; }
+.inv-cost td:nth-child(2) { white-space: nowrap; }
 .inv-cost tr td:nth-child(3) { width: 14px; }
 .inv-cost tr td:nth-child(4) { width: 26px; }
 .inv-cost tr.inv-sub td:not(:first-child) { border-top: 1px solid #222; }
@@ -445,6 +446,8 @@ input.num-in { max-width: 130px; text-align: right; margin-left: auto; }
   .inv-bank { min-width: 0; }
   .inv-kv td:first-child { width: 120px; }
   .inv-cost-k { width: 40px; }
+  .inv-cost td:nth-child(2) { white-space: normal; }
+  .inv-cost td.r { width: auto; }
 }
 fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .stat-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }

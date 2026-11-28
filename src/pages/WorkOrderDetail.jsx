@@ -434,6 +434,7 @@ function groupItems(items, ests) {
 function StockState({ i }) {
   if (i.item_type !== 'sparepart') return null
   if (!i.part_id) return <span className="muted">di luar katalog</span>
+  if (i.stock_confirmed_at && !i.stock_movement_id) return <span className="muted">✓ Sebelum stok dicatat</span>
   if (i.stock_confirmed_at) return <span className="stock-ok">✓ Keluar · {i.batch?.batch_code || 'batch'}</span>
   if (i.batch_id) return <span className="muted">{i.batch?.batch_code || 'Batch dipilih'} · belum keluar</span>
   return <span className="warn-text">Belum pilih batch</span>

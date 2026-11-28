@@ -6,6 +6,8 @@ import { Loading } from '../components/ui'
 import { INVOICE_SELECT } from './InvoiceEdit'
 
 const rp2 = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+// "SPK2616840" tetap, "2616840" menjadi "SPK 2616840"
+const spkLabel = (s) => (!s ? 'SPK' : /^spk/i.test(s.trim()) ? s.trim() : 'SPK ' + s.trim())
 const tglPanjang = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
 
 // Cetak invoice mengikuti tata letak invoice PT. 217 Autoworks Indonesia (A4).
@@ -39,10 +41,10 @@ export default function InvoicePrint() {
   const lines = []
   if (inv.kind === 'own_risk') {
     const spk = inv.extra_fields?.no_spk
-    lines.push(['Own Risk' + (spk ? ' SPK ' + spk : ''), inv.own_risk_amount])
+    lines.push(['Own Risk' + (spk ? ' ' + spkLabel(spk) : ''), inv.own_risk_amount])
   } else {
     for (const x of (inv.invoice_work_orders || []).sort((a, b) => a.sort_order - b.sort_order)) {
-      lines.push(['Biaya Perbaikan SPK' + (x.spk_number ? ' ' + x.spk_number : ''), x.amount])
+      lines.push(['Biaya Perbaikan ' + spkLabel(x.spk_number), x.amount])
     }
     if (inv.kind === 'asuransi' && Number(inv.own_risk_amount) > 0) lines.push(['Own Risk (ditagih ke tertanggung)', -Number(inv.own_risk_amount)])
   }
