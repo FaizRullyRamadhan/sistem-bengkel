@@ -65,12 +65,13 @@ export function ItemSearch({ value, onChange, autoFocus, branchId, allowNew = tr
   const [stock, setStock] = useState({})
   const [adding, setAdding] = useState(false)
   useEffect(() => { if (branchId) fetchItemStock(branchId).then(setStock) }, [branchId])
+  // Daftar barang hanya muncul setelah pengguna mengetik (tidak ada saran awal)
   useEffect(() => {
     if (value) return
+    if (!term.trim()) { setRows([]); return }
     const h = setTimeout(async () => {
-      let q = supabase.from('stock_items').select('id, code, name, category, unit, brand, min_stock').eq('is_active', true).order('name').limit(15)
-      if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},brand.ilike.${likeTerm(term)}`)
-      const { data } = await q
+      const { data } = await supabase.from('stock_items').select('id, code, name, category, unit, brand, min_stock').eq('is_active', true)
+        .or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},brand.ilike.${likeTerm(term)}`).order('name').limit(15)
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
@@ -87,7 +88,7 @@ export function ItemSearch({ value, onChange, autoFocus, branchId, allowNew = tr
   return (
     <div>
       <input autoFocus={autoFocus} placeholder="Ketik nama atau kode barang…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Barang" />
-      <div className="list pick-list">
+      {!term.trim() ? (allowNew && <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setAdding(true)}>+ Barang baru</button>) : <div className="list pick-list">
         {rows.map((p) => (
           <button type="button" key={p.id} className="list-row" onClick={() => onChange(p)}>
             <div className="grow"><CategoryTag category={p.category} /> <strong>{p.name}</strong> <span className="muted small">{p.code}{p.brand ? ' · ' + p.brand : ''}</span></div>
@@ -100,7 +101,7 @@ export function ItemSearch({ value, onChange, autoFocus, branchId, allowNew = tr
             <div className="grow"><strong>+ Barang baru{term.trim() ? `: "${term.trim()}"` : ''}</strong><div className="muted small">Tambahkan ke daftar barang gudang</div></div>
           </button>
         )}
-      </div>
+      </div>}
       {adding && <ItemModal item={{ name: term.trim() }} onClose={() => setAdding(false)} onSaved={(it) => { setAdding(false); onChange(it) }} />}
     </div>
   )
@@ -183,7 +184,8 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
     const unitErr = await saveItemUnit(item, unit)
     if (unitErr) { setBusy(false); setError(unitErr); return }
     const { error } = await supabase.rpc('stock_in', {
-      p_item: item.id, p_qty: Number(f.qty), p_buy: Number(f.buy) || 0, p_sell: Number(f.sell) || 0, p_type: f.type, p_notes: f.notes || null,
+      p_item: item.id, p_qty: Number(f.qty), p_buy: f.buy === '' || f.buy === null ? null : Number(f.buy), // kosong = belum diisi (Finance mengisi nanti)
+      p_sell: Number(f.sell) || 0, p_type: f.type, p_notes: f.notes || null,
     })
     setBusy(false)
     if (error) { setError(errMsg(error)); return }
@@ -222,8 +224,8 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
           <Field label={'Jumlah' + (item && unit.trim() ? ` (${unit.trim()})` : '')} required>
             <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" required />
           </Field>
-          <Field label="Harga beli per satuan (Rp)" required hint="Dipakai untuk menghitung laba">
-            <NumberInput value={f.buy} onChange={(x) => setF({ ...f, buy: x })} required />
+          <Field label="Harga beli per satuan (Rp)" hint="Boleh dikosongkan. Finance mengisinya nanti lewat Ubah harga di kartu stok.">
+            <NumberInput value={f.buy} onChange={(x) => setF({ ...f, buy: x })} placeholder="Belum diisi" />
           </Field>
           <Field label="Harga jual per satuan (Rp)" required hint="Dipakai untuk omzet saat barang keluar ke nopol">
             <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
@@ -239,10 +241,12 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
 export function WoSearch({ value, onChange, branchId }) {
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState(null)
+  // Daftar nopol hanya muncul setelah pengguna mengetik (tidak ada saran awal)
   useEffect(() => {
     if (value) return
+    if (!term.trim()) { setRows(null); return }
     const h = setTimeout(async () => {
-      const { data } = await supabase.rpc('stock_wo_options', { p_term: term.trim() || null, p_branch: branchId })
+      const { data } = await supabase.rpc('stock_wo_options', { p_term: term.trim(), p_branch: branchId })
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
@@ -259,7 +263,7 @@ export function WoSearch({ value, onChange, branchId }) {
   return (
     <div>
       <input placeholder="Ketik no. polisi, no. WO, atau no. SPK…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Nopol tujuan" />
-      <div className="list pick-list">
+      {term.trim() !== '' && <div className="list pick-list">
         {(rows || []).map((w) => (
           <button type="button" key={w.work_order_id} className="list-row" onClick={() => onChange(w)}>
             <div className="grow">
@@ -270,7 +274,7 @@ export function WoSearch({ value, onChange, branchId }) {
           </button>
         ))}
         {rows && !rows.length && <div className="muted small pad">Tidak ada work order yang cocok.</div>}
-      </div>
+      </div>}
     </div>
   )
 }
@@ -361,7 +365,7 @@ export function StockOutModal({ item: initialItem, batch: initialBatch, wo: init
                     <input type="radio" name="batch" checked={batchId === b.id} onChange={() => setBatchId(b.id)} style={{ width: 'auto' }} />
                     <div className="grow">
                       <strong>{b.batch_code || 'Batch'}</strong> <span className="muted small">masuk {tanggal(b.received_at)}</span>
-                      {seePrice && <div className="small muted">Beli {rupiah(b.buy_price)} · Jual {rupiah(b.sell_price)}</div>}
+                      {seePrice && <div className="small muted">Beli {b.buy_price === null ? 'belum diisi' : rupiah(b.buy_price)} · Jual {rupiah(b.sell_price)}</div>}
                     </div>
                     <span className="stock-ok">Sisa {num(b.qty_remaining)}</span>
                   </label>
@@ -536,7 +540,7 @@ export function StockInEditModal({ moveId, onClose, onSaved }) {
 // Ubah harga satu batch. Harga jual: Gudang / Pemilik. Harga beli (modal): Pemilik / Kepala Bengkel / Finance.
 export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved }) {
   const toast = useToast()
-  const [buy, setBuy] = useState(Number(batch.buy_price))
+  const [buy, setBuy] = useState(batch.buy_price === null ? '' : Number(batch.buy_price))
   const [sell, setSell] = useState(Number(batch.sell_price))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -544,7 +548,7 @@ export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved
     e.preventDefault()
     setBusy(true); setError('')
     const changed = []
-    if (canBuy && Number(buy) !== Number(batch.buy_price)) {
+    if (canBuy && buy !== '' && buy !== null && (batch.buy_price === null || Number(buy) !== Number(batch.buy_price))) {
       const { error } = await supabase.rpc('set_batch_buy_price', { p_batch: batch.id, p_buy: Number(buy) })
       if (error) { setBusy(false); setError(errMsg(error)); return }
       changed.push('harga beli')
@@ -565,9 +569,9 @@ export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved
       <form id="batch-price-form" onSubmit={save}>
         <ErrorBox error={error} />
         {canBuy && (
-          <Field label={'Harga beli / modal per ' + per + ' (Rp)'} required
-            hint="Modal barang yang sudah keluar dari batch ini ikut diperbarui, jadi laporan laba ikut berubah. Nilai nota pembelian dan hutang supplier tidak berubah.">
-            <NumberInput value={buy} onChange={setBuy} required autoFocus />
+          <Field label={'Harga beli / modal per ' + per + ' (Rp)'} required={batch.buy_price !== null}
+            hint={(batch.buy_price === null ? 'Harga beli batch ini belum diisi saat barang masuk. ' : '') + 'Modal barang yang sudah keluar dari batch ini ikut diperbarui, jadi laporan laba ikut berubah. Nilai nota pembelian dan hutang supplier tidak berubah.'}>
+            <NumberInput value={buy} onChange={setBuy} required={batch.buy_price !== null} autoFocus placeholder="Belum diisi" />
           </Field>
         )}
         {canSell && (

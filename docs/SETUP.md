@@ -36,8 +36,9 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`012_role_developer.sql`](../supabase/migrations/012_role_developer.sql), lalu
    [`013_jasa_omzet.sql`](../supabase/migrations/013_jasa_omzet.sql), lalu
    [`014_pindahkan_jasa_manual.sql`](../supabase/migrations/014_pindahkan_jasa_manual.sql), lalu
-   [`015_hak_akses_peran.sql`](../supabase/migrations/015_hak_akses_peran.sql), lalu
-   [`016_estimasi_selesai_dan_ubah_data.sql`](../supabase/migrations/016_estimasi_selesai_dan_ubah_data.sql).
+   [`015_hak_akses_peran.sql`](../supabase/migrations/015_hak_akses_peran.sql),
+   [`016_estimasi_selesai_dan_ubah_data.sql`](../supabase/migrations/016_estimasi_selesai_dan_ubah_data.sql), lalu
+   [`017_harga_beli_opsional_dan_rincian_laporan.sql`](../supabase/migrations/017_harga_beli_opsional_dan_rincian_laporan.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.

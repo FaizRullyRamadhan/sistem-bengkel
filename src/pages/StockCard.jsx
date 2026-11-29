@@ -94,7 +94,7 @@ export default function StockCard() {
                   <td>{SOURCE_LABEL[b.source] || b.source}</td>
                   <td className="r">{num(b.qty_in)}</td>
                   <td className="r"><b>{num(b.qty_remaining)}</b></td>
-                  {canBuy && <td className="r nowrap">{rupiah(b.buy_price)}</td>}
+                  {canBuy && <td className="r nowrap">{b.buy_price === null ? <span className="warn-text small">Belum diisi</span> : rupiah(b.buy_price)}</td>}
                   <td className="r nowrap">{rupiah(b.sell_price)}</td>
                   {batchActions && (
                     <td className="r nowrap">

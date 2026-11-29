@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
@@ -35,24 +35,32 @@ export default function Reports() {
 
 const monthLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 
-// Omzet & laba per kendaraan (work order) yang selesai di periode:
+// Omzet & laba per kendaraan (nopol) yang selesai di periode:
 //   jasa yang diinput per nopol (menu Input Jasa, bukan dari estimasi) + sparepart & material yang dikeluarkan
 //   gudang ke nopol itu (harga jual gudang).
 //   Laba kotor = omzet - harga beli barang gudang tersebut.
+//   Beberapa work order nopol yang sama (mis. pengerjaan tambahan) digabung dalam satu baris.
+const KIND_LABEL = { sparepart: 'Sparepart', material: 'Material', jasa: 'Jasa' }
+const F = ['jasa', 'sparepart', 'material', 'omzet', 'modal', 'laba']
+
 function Revenue() {
   const { branch } = useAuth()
   const [from, setFrom] = useState(firstOfMonth())
   const [to, setTo] = useState(today())
   const [group, setGroup] = useState('nopol')
   const [rows, setRows] = useState(null)
+  const [lines, setLines] = useState([])
+  const [open, setOpen] = useState({}) // nopol yang rinciannya dibuka
   const [preview, setPreview] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
     setRows(null); setError('')
-    supabase.rpc('report_omzet', { p_from: from, p_to: to, p_branch: branch.id }).then(({ data, error }) => {
-      if (error) setError(errMsg(error))
-      setRows((data || []).map((r) => {
+    const args = { p_from: from, p_to: to, p_branch: branch.id }
+    Promise.all([supabase.rpc('report_omzet', args), supabase.rpc('report_omzet_detail', args)]).then(([r, d]) => {
+      if (r.error || d.error) setError(errMsg(r.error || d.error))
+      setLines((d.data || []).map((x) => ({ ...x, qty: Number(x.qty), unit_price: Number(x.unit_price), amount: Number(x.amount), modal: x.modal === null ? null : Number(x.modal) })))
+      setRows((r.data || []).map((r) => {
         const x = { ...r, jasa: Number(r.jasa), sparepart: Number(r.sparepart), material: Number(r.material) }
         x.omzet = x.jasa + x.sparepart + x.material
         x.modal = Number(r.modal_sparepart) + Number(r.modal_material)
@@ -66,18 +74,31 @@ function Revenue() {
     if (!rows) return null
     const done = rows.filter((r) => r.done_date)
     const wip = rows.filter((r) => !r.done_date)
-    const F = ['jasa', 'sparepart', 'material', 'omzet', 'modal', 'laba']
     const sum = { n: 0 }; F.forEach((f) => { sum[f] = 0 })
     const per = {}
+    const plates = {}
     for (const r of done) {
       const k = group === 'bulan' ? r.done_date.slice(0, 7) : r.done_date
-      const p = (per[k] ||= { key: k, n: 0, ...Object.fromEntries(F.map((f) => [f, 0])) })
-      for (const t of [sum, p]) { F.forEach((f) => { t[f] += r[f] }); t.n += 1 }
+      const p = (per[k] ||= { key: k, n: 0, pl: new Set(), ...Object.fromEntries(F.map((f) => [f, 0])) })
+      const v = (plates[r.plate_number] ||= { plate: r.plate_number, wos: [], done_date: r.done_date, n: 1, ...Object.fromEntries(F.map((f) => [f, 0])) })
+      v.wos.push(r)
+      if (r.done_date > v.done_date) v.done_date = r.done_date
+      p.pl.add(r.plate_number)
+      for (const t of [sum, p, v]) F.forEach((f) => { t[f] += r[f] })
     }
-    return { done, wip, sum, per: Object.values(per) }
-  }, [rows, group])
+    // Jumlah kendaraan dihitung per nopol (satu nopol bisa punya beberapa work order)
+    for (const p of Object.values(per)) p.n = p.pl.size
+    sum.n = Object.keys(plates).length
+    const doneLines = lines.filter((l) => l.done_date)
+    const linesBy = {}
+    for (const l of doneLines) (linesBy[l.plate_number] ||= []).push(l)
+    const byPlate = Object.values(plates).sort((a, b) => a.done_date.localeCompare(b.done_date) || a.plate.localeCompare(b.plate))
+    const noModal = doneLines.filter((l) => l.kind !== 'jasa' && l.modal === null)
+    return { done, wip, sum, per: Object.values(per), byPlate, linesBy, doneLines, noModal }
+  }, [rows, lines, group])
 
-  const GROUP_LABEL = { nopol: 'Per kendaraan', hari: 'Per hari', bulan: 'Per bulan' }
+  const GROUP_LABEL = { nopol: 'Per kendaraan', rincian: 'Rincian per nopol', hari: 'Per hari', bulan: 'Per bulan' }
+  const who = (v) => [...new Set(v.wos.map((w) => w.insurer_name || w.customer_name).filter(Boolean))].join(', ')
   function report() {
     const M = (label) => ({ label, type: 'money' })
     const sumCols = (t) => [t.jasa, t.sparepart, t.material, t.omzet, t.modal, t.laba]
@@ -86,8 +107,16 @@ function Revenue() {
       ...common,
       columns: [{ label: 'Selesai', type: 'date' }, { label: 'No. Polisi' }, { label: 'No. WO', excelOnly: true }, { label: 'No. SPK', excelOnly: true },
         { label: 'Pelanggan' }, { label: 'Asuransi' }, M('Jasa'), M('Sparepart'), M('Material'), M('Omzet'), M('Modal barang'), M('Laba kotor')],
-      rows: data.done.map((r) => [r.done_date, r.plate_number, r.wo_number, r.spk_number, r.customer_name, r.insurer_name, ...sumCols(r)]),
-      totals: [null, 'TOTAL (' + data.sum.n + ' kendaraan)', null, null, null, null, ...sumCols(data.sum)],
+      rows: data.byPlate.map((v) => [v.done_date, v.plate, v.wos.map((w) => w.wo_number).join(', '), v.wos.map((w) => w.spk_number).filter(Boolean).join(', '),
+        [...new Set(v.wos.map((w) => w.customer_name).filter(Boolean))].join(', '), [...new Set(v.wos.map((w) => w.insurer_name).filter(Boolean))].join(', '), ...sumCols(v)]),
+      totals: [null, 'TOTAL (' + data.byPlate.length + ' kendaraan)', null, null, null, null, ...sumCols(data.sum)],
+    }
+    if (group === 'rincian') return {
+      ...common,
+      columns: [{ label: 'Selesai', type: 'date' }, { label: 'No. Polisi' }, { label: 'No. WO', excelOnly: true }, { label: 'Jenis' }, { label: 'Sparepart / jasa' },
+        { label: 'Qty', type: 'number' }, { label: 'Satuan' }, M('Harga'), M('Jumlah'), { label: 'Modal', type: 'money', excelOnly: true }],
+      rows: data.doneLines.map((l) => [l.done_date, l.plate_number, l.wo_number, KIND_LABEL[l.kind] || l.kind, l.item_name, l.qty, l.unit, l.unit_price, l.amount, l.modal]),
+      totals: [null, 'TOTAL', null, null, null, null, null, null, data.doneLines.reduce((s, l) => s + l.amount, 0), data.doneLines.reduce((s, l) => s + (l.modal || 0), 0)],
     }
     return {
       ...common,
@@ -98,15 +127,18 @@ function Revenue() {
     }
   }
 
+  const toggle = (plate) => setOpen((o) => ({ ...o, [plate]: !o[plate] }))
+  const allOpen = data?.byPlate.length > 0 && data.byPlate.every((v) => open[v.plate])
+
   return (
     <div>
       <div className="filters">
         <label className="row gap small">Dari <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="row gap small">Sampai <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         <div className="seg seg-sm">
-          <button className={group === 'nopol' ? 'on' : ''} onClick={() => setGroup('nopol')}>Per kendaraan</button>
-          <button className={group === 'hari' ? 'on' : ''} onClick={() => setGroup('hari')}>Per hari</button>
-          <button className={group === 'bulan' ? 'on' : ''} onClick={() => setGroup('bulan')}>Per bulan</button>
+          {Object.entries(GROUP_LABEL).map(([k, l]) => (
+            <button key={k} className={group === k ? 'on' : ''} onClick={() => setGroup(k)}>{k === 'rincian' ? 'Rincian' : l}</button>
+          ))}
         </div>
         {data?.done.length > 0 && <button className="btn btn-sm" onClick={() => setPreview(true)}>Cetak / Excel</button>}
       </div>
@@ -115,7 +147,7 @@ function Revenue() {
       {!data ? <Loading /> : (
         <>
           <div className="stat-row stat-row-3">
-            <div className="stat"><b className="stat-money">{rupiah(data.sum.omzet)}</b><span>Omzet ({data.sum.n} kendaraan selesai)</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.omzet)}</b><span>Omzet ({data.byPlate.length} kendaraan selesai)</span></div>
             <div className="stat"><b className="stat-money">{rupiah(data.sum.modal)}</b><span>Modal barang gudang</span></div>
             <div className="stat stat-spk"><b className="stat-money">{rupiah(data.sum.laba)}</b><span>Laba kotor</span></div>
           </div>
@@ -128,23 +160,85 @@ function Revenue() {
             Omzet dihitung saat work order <b>Selesai</b>: jasa yang diinput Finance per nopol (menu <Link to="/input-jasa">Input Jasa</Link>, bukan dari estimasi) + sparepart & material yang dikeluarkan Gudang ke nopol itu
             (harga jual gudang). Laba kotor = omzet − harga beli barang tersebut. Tanpa PPN.
           </p>
-          {!data.done.length ? <Empty>Belum ada kendaraan selesai di periode ini.</Empty> : group === 'nopol' ? (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Selesai</th><th>Kendaraan</th><th className="r">Jasa</th><th className="r">Sparepart</th><th className="r">Material</th><th className="r">Omzet</th><th className="r">Laba</th></tr></thead>
-                <tbody>
-                  {data.done.map((r) => (
-                    <tr key={r.work_order_id}>
-                      <td className="nowrap">{tanggal(r.done_date)}</td>
-                      <td><Link to={'/work-order/' + r.work_order_id}><b className="plate">{r.plate_number}</b></Link>
-                        <div className="small muted">{r.insurer_name || r.customer_name}</div></td>
-                      <td className="r nowrap">{rupiah(r.jasa)}</td><td className="r nowrap">{rupiah(r.sparepart)}</td><td className="r nowrap">{rupiah(r.material)}</td>
-                      <td className="r nowrap"><b>{rupiah(r.omzet)}</b></td><td className="r nowrap">{rupiah(r.laba)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {data.noModal.length > 0 && (
+            <div className="alert alert-info small">
+              {data.noModal.length} barang keluar belum ada harga belinya ({[...new Set(data.noModal.map((l) => l.item_name))].slice(0, 5).join(', ')}), jadi modalnya dihitung Rp 0 dan laba terlihat lebih besar.
+              Isi harga belinya di <Link to="/stok">Gudang</Link> → buka barang → Ubah harga.
             </div>
+          )}
+          {!data.done.length ? <Empty>Belum ada kendaraan selesai di periode ini.</Empty> : group === 'nopol' ? (
+            <>
+              <div className="row gap wrap small muted">
+                <span className="grow">Klik baris untuk melihat sparepart & jasa yang dipakai.</span>
+                <button className="btn btn-sm" onClick={() => setOpen(allOpen ? {} : Object.fromEntries(data.byPlate.map((v) => [v.plate, true])))}>{allOpen ? 'Tutup semua rincian' : 'Buka semua rincian'}</button>
+              </div>
+              <div className="table-wrap">
+                <table className="table report-nopol">
+                  <thead><tr><th>Selesai</th><th>Kendaraan</th><th className="r">Jasa</th><th className="r">Sparepart</th><th className="r">Material</th><th className="r">Omzet</th><th className="r">Laba</th></tr></thead>
+                  <tbody>
+                    {data.byPlate.map((v) => {
+                      const last = v.wos[v.wos.length - 1]
+                      const ls = data.linesBy[v.plate] || []
+                      return (
+                        <Fragment key={v.plate}>
+                          <tr className={'clickable' + (open[v.plate] ? ' row-open' : '')} onClick={() => toggle(v.plate)}>
+                            <td className="nowrap">{tanggal(v.done_date)}</td>
+                            <td><span className="caret">{open[v.plate] ? '▾' : '▸'}</span> <Link to={'/work-order/' + last.work_order_id} onClick={(e) => e.stopPropagation()}><b className="plate">{v.plate}</b></Link>
+                              <div className="small muted">{who(v)}{v.wos.length > 1 && ` · ${v.wos.length} work order`}</div></td>
+                            <td className="r nowrap">{rupiah(v.jasa)}</td><td className="r nowrap">{rupiah(v.sparepart)}</td><td className="r nowrap">{rupiah(v.material)}</td>
+                            <td className="r nowrap"><b>{rupiah(v.omzet)}</b></td><td className="r nowrap">{rupiah(v.laba)}</td>
+                          </tr>
+                          {open[v.plate] && (
+                            <tr className="detail-row">
+                              <td colSpan={7}>
+                                {!ls.length ? <span className="muted small">Belum ada jasa (Input Jasa) atau barang dari gudang untuk nopol ini.</span> : (
+                                  <table className="table table-sub">
+                                    <thead><tr><th>Jenis</th><th>Sparepart / jasa</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Jumlah</th></tr></thead>
+                                    <tbody>
+                                      {ls.map((l, i) => (
+                                        <tr key={i}>
+                                          <td><span className={'tag ' + (l.kind === 'jasa' ? 'tag-jasa' : 'tag-cat-' + l.kind)}>{KIND_LABEL[l.kind] || l.kind}</span></td>
+                                          <td>{l.item_name}{v.wos.length > 1 && <span className="muted small"> · {l.wo_number}</span>}
+                                            {l.kind !== 'jasa' && l.modal === null && <span className="warn-text small"> · harga beli belum diisi</span>}</td>
+                                          <td className="r nowrap">{num(l.qty)} {l.unit || ''}</td>
+                                          <td className="r nowrap">{rupiah(l.unit_price)}</td>
+                                          <td className="r nowrap">{rupiah(l.amount)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                )}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : group === 'rincian' ? (
+            !data.doneLines.length ? <Empty>Belum ada jasa atau barang gudang pada kendaraan yang selesai di periode ini.</Empty> : (
+              <div className="table-wrap">
+                <table className="table">
+                  <thead><tr><th>Selesai</th><th>No. Polisi</th><th>Jenis</th><th>Sparepart / jasa</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Jumlah</th></tr></thead>
+                  <tbody>
+                    {data.doneLines.map((l, i) => (
+                      <tr key={i}>
+                        <td className="nowrap">{tanggal(l.done_date)}</td>
+                        <td><Link to={'/work-order/' + l.work_order_id}><b className="plate">{l.plate_number}</b></Link></td>
+                        <td><span className={'tag ' + (l.kind === 'jasa' ? 'tag-jasa' : 'tag-cat-' + l.kind)}>{KIND_LABEL[l.kind] || l.kind}</span></td>
+                        <td>{l.item_name}</td>
+                        <td className="r nowrap">{num(l.qty)} {l.unit || ''}</td>
+                        <td className="r nowrap">{rupiah(l.unit_price)}</td>
+                        <td className="r nowrap">{rupiah(l.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
           ) : (
             <div className="table-wrap">
               <table className="table">
@@ -168,7 +262,7 @@ function Revenue() {
               <div className="list">
                 {data.wip.map((r) => (
                   <Link key={r.work_order_id} to={'/work-order/' + r.work_order_id} className="list-row">
-                    <div className="grow"><b className="plate">{r.plate_number}</b> <span className="muted small">{r.wo_number} · {WO_STATUS[r.status]}</span></div>
+                    <div className="grow" style={{ minWidth: 200 }}><b className="plate">{r.plate_number}</b><div className="muted small">{r.wo_number} · {WO_STATUS[r.status]}</div></div>
                     <span className="small muted nowrap">jasa {rupiah(r.jasa)} · barang {rupiah(r.sparepart + r.material)}</span>
                   </Link>
                 ))}

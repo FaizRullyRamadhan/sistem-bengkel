@@ -9,8 +9,10 @@ export default function VehiclePicker({ value, onChange, allowCreate = true, hid
   const [adding, setAdding] = useState(false)
   const [hidden, setHidden] = useState(0)
 
+  // Daftar kendaraan hanya muncul setelah pengguna mengetik (tidak ada saran awal)
   useEffect(() => {
     if (value) return
+    if (!term.trim()) { setRows([]); setHidden(0); return }
     const h = setTimeout(async () => {
       try {
         let rows = await searchVehicles(term, hideFinished ? 20 : 12)
@@ -43,7 +45,7 @@ export default function VehiclePicker({ value, onChange, allowCreate = true, hid
         <input className="grow" placeholder="Cari no. polisi atau nama pelanggan…" value={term} onChange={(e) => setTerm(e.target.value)} />
         {allowCreate && <button type="button" className="btn" onClick={() => setAdding(true)}>+ Baru</button>}
       </div>
-      <ul className="pick-list">
+      {term.trim() !== '' && <ul className="pick-list">
         {rows.map((v) => (
           <li key={v.id}>
             <button type="button" onClick={() => onChange(v)}>
@@ -54,7 +56,7 @@ export default function VehiclePicker({ value, onChange, allowCreate = true, hid
         ))}
         {!rows.length && <li className="muted small pad">Tidak ada hasil. {allowCreate && 'Klik "+ Baru" untuk menambah kendaraan.'}</li>}
         {hidden > 0 && <li className="muted small pad">Kendaraan yang sudah selesai (menunggu diambil) tidak ditampilkan ({hidden}).</li>}
-      </ul>
+      </ul>}
       {adding && <QuickVehicleModal onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); onChange(v) }} />}
     </div>
   )
