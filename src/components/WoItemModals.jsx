@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { rupiah } from '../lib/format'
-import { Modal, Field, ErrorBox, NumberInput, useToast } from './ui'
+import { Modal, Field, ErrorBox, NumberInput, useToast, confirmDialog } from './ui'
 
 // Tambah / ubah baris jasa di work order (Finance, Kepala Bengkel, Pemilik).
 export function WoServiceModal({ woId, item, onClose, onSaved }) {
@@ -36,7 +36,7 @@ export function WoServiceModal({ woId, item, onClose, onSaved }) {
   }
 
   async function remove() {
-    if (!window.confirm(`Hapus jasa "${item.description}"?`)) return
+    if (!(await confirmDialog(`Hapus jasa "${item.description}"?`, { title: 'Hapus jasa', ok: 'Hapus', danger: true }))) return
     const { error } = await supabase.rpc('delete_wo_service', { p_item: item.id })
     if (error) return setError(errMsg(error))
     toast('Jasa dihapus')

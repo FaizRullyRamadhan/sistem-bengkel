@@ -6,9 +6,10 @@ import { can } from '../lib/roles'
 import { num, rupiah, tanggal } from '../lib/format'
 import { PayBadge, bankLabel } from '../lib/finance'
 import { terbilang } from '../lib/terbilang'
-import { PageHead, Field, ErrorBox, Loading, Modal, NumberInput, useToast } from '../components/ui'
+import { PageHead, Field, ErrorBox, Loading, Modal, NumberInput, useToast, confirmDialog } from '../components/ui'
 import { INV_KIND, invoiceTitle } from './Invoices'
 import { InvoicePayments } from '../components/InvoicePayments'
+import InvoicePreview from '../components/InvoicePreview'
 
 export const INVOICE_SELECT = `*, vehicle:vehicles(id, plate_number, brand, model),
   bank:bank_accounts(*), signer:invoice_signers(*),
@@ -42,6 +43,7 @@ export default function InvoiceEdit() {
   const [error, setError] = useState('')
   const [cancelOpen, setCancelOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const load = useCallback(async () => {
     const { data, error } = await fetchInvoice(id)
@@ -117,7 +119,7 @@ export default function InvoiceEdit() {
     const msg = inv.kind === 'asuransi' && Number(f.own_risk_amount) > 0
       ? `Terbitkan tagihan asuransi dan invoice own risk ${rupiah(f.own_risk_amount)}? Setelah terbit, nilai tagihan dikunci.`
       : 'Terbitkan invoice ini? Nomor invoice diberikan dan nilai tagihan dikunci.'
-    if (!window.confirm(msg)) return
+    if (!(await confirmDialog(msg, { title: 'Terbitkan invoice', ok: 'Terbitkan' }))) return
     setBusy(true)
     const { error } = await supabase.rpc('issue_invoice', { p_id: inv.id })
     setBusy(false)
@@ -127,7 +129,7 @@ export default function InvoiceEdit() {
   }
 
   async function removeDraft() {
-    if (!window.confirm('Hapus draf invoice ini? Work order-nya kembali ke daftar siap ditagih.')) return
+    if (!(await confirmDialog('Hapus draf invoice ini? Work order-nya kembali ke daftar siap ditagih.', { title: 'Hapus draf', ok: 'Hapus draf', danger: true }))) return
     const { error } = await supabase.rpc('delete_invoice_draft', { p_id: inv.id })
     if (error) return setError(errMsg(error))
     toast('Draf dihapus')
@@ -136,7 +138,7 @@ export default function InvoiceEdit() {
 
   async function print() {
     if (edit && dirty && !(await save(true))) return
-    window.open('/invoice/' + inv.id + '/cetak', '_blank')
+    setPreviewOpen(true)
   }
 
   const toggleShow = (k, on) => up({ extra_show: on ? [...new Set([...f.extra_show, k])] : f.extra_show.filter((x) => x !== k) })
@@ -291,6 +293,7 @@ export default function InvoiceEdit() {
         {edit && isDraft && <button className="btn btn-danger-o" onClick={removeDraft} disabled={busy}>Hapus draf</button>}
         {edit && inv.status === 'terbit' && <button className="btn btn-danger-o" onClick={() => setCancelOpen(true)}>Batalkan invoice</button>}
       </div>
+      {previewOpen && <InvoicePreview id={inv.id} onClose={() => setPreviewOpen(false)} />}
       {cancelOpen && <CancelInvoice inv={inv} onClose={() => setCancelOpen(false)} onSaved={() => { setCancelOpen(false); load() }} />}
     </div>
   )

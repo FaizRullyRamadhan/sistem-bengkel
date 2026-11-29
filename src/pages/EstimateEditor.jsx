@@ -6,9 +6,10 @@ import { can, EST_STATUS } from '../lib/roles'
 import { rupiah, tanggal, num } from '../lib/format'
 import { VEHICLE_SELECT } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
-import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage } from '../components/ui'
+import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
 import { PartPickerModal, ServicePickerModal, lineTotal } from '../components/ItemPickers'
+import EstimatePreview from '../components/EstimatePreview'
 
 const EST_SELECT = `*, vehicle:vehicles(${VEHICLE_SELECT}), insurer:customers!estimates_insurer_id_fkey(id, name),
   work_order:work_orders!estimates_work_order_id_fkey(id, number, status),
@@ -29,6 +30,7 @@ export default function EstimateEditor() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dirty, setDirty] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const load = useCallback(async () => {
     setError('')
@@ -118,6 +120,12 @@ export default function EstimateEditor() {
     return ok
   }
 
+  // Simpan dulu perubahan yang belum disimpan, supaya pratinjau sesuai isi layar
+  async function openPreview() {
+    if (dirty && editable && !(await save())) return
+    setPreviewOpen(true)
+  }
+
   async function revise() {
     setBusy(true); setError('')
     const { data, error } = await supabase.rpc('revise_estimate', { p_estimate_id: est.id })
@@ -143,7 +151,7 @@ export default function EstimateEditor() {
   }
 
   async function remove() {
-    if (!window.confirm('Hapus estimasi draf ini?')) return
+    if (!(await confirmDialog('Hapus estimasi draf ini?', { title: 'Hapus estimasi', ok: 'Hapus', danger: true }))) return
     const { error } = await supabase.from('estimates').delete().eq('id', est.id)
     if (error) return setError(errMsg(error))
     nav('/estimasi')
@@ -156,7 +164,7 @@ export default function EstimateEditor() {
     <div>
       <PageHead title={title} sub={est.id ? tanggal(est.estimate_date) : null}>
         {est.id && <StatusBadge status={est.status} labels={EST_STATUS} />}
-        {est.id && <Link className="btn" to={`/estimasi/${est.id}/cetak`} target="_blank">Cetak / PDF</Link>}
+        {est.id && <button className="btn" onClick={openPreview} disabled={busy}>Cetak / PDF</button>}
       </PageHead>
       <ErrorBox error={error} />
       {!est.is_latest && (
@@ -293,6 +301,7 @@ export default function EstimateEditor() {
         </div>
       )}
 
+      {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
       {picker === 'part' && <PartPickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
       {picker === 'jasa' && <ServicePickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
     </div>

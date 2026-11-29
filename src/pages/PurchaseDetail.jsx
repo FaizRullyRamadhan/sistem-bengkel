@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, PAY_METHOD, bankLabel, daysUntil } from '../lib/finance'
-import { PageHead, Modal, Field, ErrorBox, Loading, NumberInput, useToast } from '../components/ui'
+import { PageHead, Modal, Field, ErrorBox, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
 import { CATEGORY } from '../components/StockModals'
 
 export default function PurchaseDetail() {
@@ -32,7 +32,7 @@ export default function PurchaseDetail() {
   useEffect(() => { load() }, [load])
 
   async function cancelPayment(pay) {
-    if (!window.confirm(`Batalkan pembayaran ${rupiah(pay.amount)} tanggal ${tanggal(pay.paid_at)}?`)) return
+    if (!(await confirmDialog(`Batalkan pembayaran ${rupiah(pay.amount)} tanggal ${tanggal(pay.paid_at)}?`, { title: 'Batalkan pembayaran', ok: 'Batalkan pembayaran', cancel: 'Kembali', danger: true }))) return
     setError('')
     const { error } = await supabase.rpc('cancel_purchase_payment', { p_payment: pay.id })
     if (error) return setError(errMsg(error))

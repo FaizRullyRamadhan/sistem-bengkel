@@ -6,7 +6,7 @@ import { can, WO_STATUS, NEEDS_SPK, EST_STATUS } from '../lib/roles'
 import { num, rupiah, tanggal, tanggalJam, today } from '../lib/format'
 import { fetchMechanics } from '../lib/queries'
 import { WO_SELECT } from '../lib/wo'
-import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast } from '../components/ui'
+import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast, confirmDialog } from '../components/ui'
 import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { WoServiceModal } from '../components/WoItemModals'
@@ -86,7 +86,7 @@ export default function WorkOrderDetail() {
       if (editSpk) setSpkOpen(true)
       return
     }
-    if (status === 'batal' && !window.confirm('Batalkan work order ini?')) return
+    if (status === 'batal' && !(await confirmDialog('Batalkan work order ini?', { title: 'Batalkan work order', ok: 'Batalkan work order', cancel: 'Kembali', danger: true }))) return
     setBusy(true); setError('')
     const { error } = await supabase.from('work_orders').update({ status }).eq('id', w.id)
     setBusy(false)

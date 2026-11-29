@@ -32,7 +32,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`008_sparepart_keluar_dan_jasa_finance.sql`](../supabase/migrations/008_sparepart_keluar_dan_jasa_finance.sql), lalu
    [`009_invoice.sql`](../supabase/migrations/009_invoice.sql), lalu
    [`010_pembayaran_piutang.sql`](../supabase/migrations/010_pembayaran_piutang.sql), lalu
-   [`011_gudang_terpisah.sql`](../supabase/migrations/011_gudang_terpisah.sql).
+   [`011_gudang_terpisah.sql`](../supabase/migrations/011_gudang_terpisah.sql), lalu
+   [`012_role_developer.sql`](../supabase/migrations/012_role_developer.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
@@ -44,9 +45,9 @@ Setelah berhasil, di menu **Table Editor** akan terlihat tabel seperti `customer
 1. Menu kiri **Authentication** → **Sign In / Providers** (di versi lama: **Providers → Email**).
 2. Pastikan **Email** aktif.
 3. **Matikan "Confirm email"** lalu **Save**.
-   Ini supaya akun yang dibuat Pemilik dari dalam aplikasi bisa langsung dipakai login tanpa klik link di email.
+   Ini supaya akun yang dibuat Developer dari dalam aplikasi bisa langsung dipakai login tanpa klik link di email.
 4. Biarkan **"Allow new users to sign up"** tetap aktif (dipakai fitur tambah pengguna di aplikasi).
-   Aman: orang asing yang mendaftar sendiri tidak bisa melihat data apa pun sampai Pemilik memberi peran.
+   Aman: orang asing yang mendaftar sendiri tidak bisa melihat data apa pun sampai Developer memberi peran.
 
 ## Langkah 4 — Buat akun Pemilik (akun pertama)
 
@@ -54,6 +55,25 @@ Setelah berhasil, di menu **Table Editor** akan terlihat tabel seperti `customer
 2. Isi email dan password Anda, centang **Auto Confirm User**, klik **Create user**.
 
 **Akun pertama otomatis menjadi Pemilik** dan terhubung ke "Cabang Utama". Pengguna lain nanti dibuat dari dalam aplikasi.
+
+### Akun Developer (pengelola akun pengguna)
+
+Sejak `012`, hanya peran **Developer** yang bisa membuat akun baru dan mengubah peran / cabang / status aktif pengguna.
+Developer juga punya semua akses Pemilik. Pemilik hanya bisa melihat daftar pengguna.
+
+Untuk menjadikan sebuah akun Developer (cukup sekali, setelah `012` dijalankan):
+
+1. Pastikan akun itu sudah ada (misalnya akun pertama Anda dari langkah 4, atau buat lagi lewat **Add user** seperti langkah 4).
+2. Buka **SQL Editor** → **New query**, tempel perintah di bawah, ganti emailnya dengan email akun tersebut, lalu **Run**:
+
+   ```sql
+   update public.profiles set role = 'developer' where email = 'email-anda@contoh.com';
+   ```
+
+3. Hasilnya harus **UPDATE 1** (jika **UPDATE 0**, emailnya belum cocok). Keluar lalu login lagi di aplikasi.
+
+Jika akun Pemilik Anda yang dijadikan Developer, buat akun baru untuk pemilik bengkel dari **Pengaturan → Pengguna → + Pengguna** dengan peran **Pemilik**.
+Minimal harus selalu ada satu Developer aktif; aplikasi menolak menonaktifkan atau mengganti peran Developer terakhir.
 
 ## Langkah 5 — Ambil alamat & kunci Supabase
 
@@ -100,9 +120,9 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 
 ## Langkah 8 — Mulai pakai
 
-1. Buka alamat aplikasi, login dengan akun Pemilik.
+1. Buka alamat aplikasi, login dengan akun Developer (atau Pemilik).
 2. **Pengaturan → Cabang:** lengkapi nama bengkel, alamat, telepon (dipakai di cetakan estimasi).
-3. **Pengaturan → Pengguna → + Pengguna:** buat akun untuk Kepala Bengkel, Admin, Finance, Gudang. Berikan email & password awal ke masing-masing.
+3. **Pengaturan → Pengguna → + Pengguna** (khusus Developer): buat akun untuk Pemilik, Kepala Bengkel, Admin, Finance, Gudang. Berikan email & password awal ke masing-masing.
 4. **Mekanik:** tambahkan nama-nama mekanik.
 5. **Daftar Jasa** (Pemilik/Finance) dan **Katalog Sparepart** (Pemilik/Gudang): isi data awal.
 6. **Pelanggan:** tambahkan perusahaan asuransi dengan jenis **Asuransi**, supaya bisa dipilih di estimasi dan work order.
@@ -132,6 +152,8 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 
 ## Hak akses per peran (ringkas)
 
+Developer punya semua akses Pemilik, ditambah mengelola akun pengguna.
+
 | | Pemilik | Kepala Bengkel | Admin | Finance | Gudang |
 |---|---|---|---|---|---|
 | Pelanggan & kendaraan | ubah | ubah | ubah | lihat | lihat no. polisi saja |
@@ -141,7 +163,8 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 | Katalog sparepart | ubah | lihat | lihat | lihat | ubah |
 | Daftar jasa | ubah | lihat | lihat | ubah | – |
 | Mekanik | ubah | ubah | – | – | – |
-| Pengaturan & pengguna | ✓ | – | – | – | – |
+| Pengaturan cabang | ✓ | – | – | – | – |
+| Akun pengguna | lihat (ubah: Developer) | – | – | – | – |
 
 Catatan: Gudang perlu melihat no. polisi di work order, jadi data kendaraan bisa dilihat Gudang, tetapi data pelanggan (nama, HP, alamat) tidak. Admin bisa melihat sisa stok & harga jual saat membuat estimasi, tetapi tidak bisa melihat harga beli.
 
@@ -156,6 +179,6 @@ Catatan: Gudang perlu melihat no. polisi di work order, jadi data kendaraan bisa
 |---|---|
 | Halaman "Aplikasi belum tersambung ke Supabase" | Variabel `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` belum diisi sebagai *build variable* atau salah nama. Perbaiki di Settings → Build → Variables and secrets, lalu deploy ulang. |
 | "Email atau password salah" | Cek di Supabase → Authentication → Users apakah akunnya ada dan sudah confirmed. |
-| "Akun belum aktif" | Pemilik belum memberi peran. Pemilik buka Pengaturan → Pengguna dan pilih perannya. |
+| "Akun belum aktif" | Developer belum memberi peran. Developer buka Pengaturan → Pengguna dan pilih perannya. |
 | Pengguna baru tidak bisa login | "Confirm email" masih aktif (langkah 3). Matikan, atau konfirmasi manual di Authentication → Users. |
 | Aplikasi tidak bisa dibuka setelah lama tidak dipakai | Project Supabase Free dijeda. Buka dashboard Supabase dan klik **Restore project**. |

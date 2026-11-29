@@ -4,7 +4,7 @@ import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { fetchMechanics, VEHICLE_SELECT } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
-import { PageHead, Field, ErrorBox, NumberInput, useToast } from '../components/ui'
+import { PageHead, Field, ErrorBox, NumberInput, useToast, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
 
 export default function WorkOrderNew() {
@@ -32,7 +32,7 @@ export default function WorkOrderNew() {
     if (!vehicle) return setError('Pilih kendaraan dulu.')
     setBusy(true); setError('')
     const { data: open } = await supabase.from('work_orders').select('id, number').eq('vehicle_id', vehicle.id).in('status', ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai']).limit(1)
-    if (open?.length && !window.confirm(`Kendaraan ini masih ada di antrian (${open[0].number}). Tetap buat work order baru?`)) { setBusy(false); return }
+    if (open?.length && !(await confirmDialog(`Kendaraan ini masih ada di antrian (${open[0].number}). Tetap buat work order baru?`, { title: 'Kendaraan masih di antrian', ok: 'Tetap buat' }))) { setBusy(false); return }
     let insurance
     try { insurance = await resolveInsurance(ins) } catch (err) { setBusy(false); return setError(errMsg(err)) }
     const { data, error } = await supabase.from('work_orders').insert({

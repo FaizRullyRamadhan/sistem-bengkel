@@ -1,29 +1,25 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { num, rupiah, tanggal } from '../lib/format'
-import { Loading } from '../components/ui'
+import { Loading } from './ui'
+import { PrintPreview } from './Preview'
 
-export default function EstimatePrint() {
-  const { id } = useParams()
+// Pratinjau & cetak estimasi (pop-up).
+export default function EstimatePreview({ id, onClose }) {
   const [d, setD] = useState(null)
   useEffect(() => {
     supabase.from('estimates')
       .select('*, branch:branches(*), vehicle:vehicles(*), customer:customers!estimates_customer_id_fkey(*), insurer:customers!estimates_insurer_id_fkey(name), estimate_items(*)')
       .eq('id', id).single().then(({ data }) => setD(data))
   }, [id])
-  if (!d) return <Loading />
+  if (!d) return <PrintPreview title="Pratinjau estimasi" onClose={onClose}><Loading /></PrintPreview>
   const items = (d.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order)
   const parts = items.filter((i) => i.item_type === 'sparepart')
   const jasa = items.filter((i) => i.item_type === 'jasa')
   const sum = (arr) => arr.reduce((s, i) => s + Number(i.line_total), 0)
 
   return (
-    <div className="print-page">
-      <div className="no-print print-toolbar">
-        <button className="btn btn-primary" onClick={() => window.print()}>Cetak / Simpan PDF</button>
-        <span className="muted small">Pilih "Save as PDF" di jendela cetak untuk menyimpan sebagai PDF.</span>
-      </div>
+    <PrintPreview title="Pratinjau estimasi" docTitle={d.number + (d.revision > 0 ? ' Rev ' + d.revision : '')} onClose={onClose}>
       <div className="doc">
         <header className="doc-head">
           <div>
@@ -80,6 +76,6 @@ export default function EstimatePrint() {
           <div>Disetujui pelanggan,<br /><br /><br />(...........................)</div>
         </div>
       </div>
-    </div>
+    </PrintPreview>
   )
 }

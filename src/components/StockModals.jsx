@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { likeTerm, num, rupiah, tanggal } from '../lib/format'
 import { WO_STATUS } from '../lib/roles'
-import { Modal, Field, ErrorBox, NumberInput, useToast } from './ui'
+import { Modal, Field, ErrorBox, NumberInput, useToast, promptDialog, alertDialog } from './ui'
 
 export const CATEGORY = { sparepart: 'Sparepart', material: 'Material' }
 
@@ -361,10 +361,11 @@ export function StockOutModal({ item: initialItem, batch: initialBatch, wo: init
 // Batalkan barang keluar yang salah input (barang kembali ke batchnya)
 export async function cancelStockOut(m, toast) {
   const what = m.item_name ? `${num(Math.abs(m.qty))} ${m.unit || ''} ${m.item_name}` : `${num(Math.abs(m.qty))} barang`
-  const reason = window.prompt(`Batalkan barang keluar ${what}? Barang kembali ke stok.\n\nAlasan (opsional):`, '')
+  const reason = await promptDialog(`Batalkan barang keluar ${what}? Barang kembali ke stok.`,
+    { title: 'Batalkan barang keluar', label: 'Alasan (opsional)', placeholder: 'mis. salah input nopol', ok: 'Batalkan barang keluar', cancel: 'Kembali', danger: true })
   if (reason === null) return false
   const { error } = await supabase.rpc('cancel_stock_out', { p_movement: m.movement_id || m.id, p_reason: reason || null })
-  if (error) { window.alert(errMsg(error)); return false }
+  if (error) { await alertDialog(errMsg(error), { error: true }); return false }
   toast('Barang keluar dibatalkan, stok kembali')
   return true
 }
