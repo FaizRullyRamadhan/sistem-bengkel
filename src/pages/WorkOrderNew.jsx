@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
@@ -84,7 +85,7 @@ export function MechanicChecks({ mechanics, value, onChange, disabled }) {
         return (
           <button type="button" key={m.id} disabled={disabled} className={'chip' + (on ? ' on' : '')}
             onClick={() => onChange(on ? value.filter((x) => x !== m.id) : [...value, m.id])}>
-            {on ? '✓ ' : ''}{m.name}
+            {on && <Check size={14} strokeWidth={2} aria-hidden />}{m.name}
           </button>
         )
       })}

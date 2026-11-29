@@ -1,27 +1,42 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
+import {
+  SquareKanban, ClipboardList, Calculator, ReceiptText, Wrench, ChartColumn, Users, Car, BookOpen,
+  Warehouse, ShoppingCart, Truck, ListChecks, HardHat, FileCog, Settings, Menu, LogOut,
+} from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { can, ROLE_LABEL } from '../lib/roles'
 
+// Menu dikelompokkan supaya mudah dipindai; urutan dan hak akses tetap sama.
 const MENU = [
-  { to: '/', label: 'Papan Antrian', icon: '▦', end: true },
-  { to: '/work-order', label: 'Work Order', icon: '☰' },
-  { to: '/estimasi', label: 'Estimasi', icon: '✎', perm: 'viewEstimates' },
-  { to: '/invoice', label: 'Invoice', icon: '◫', perm: 'viewInvoices' },
-  { to: '/input-jasa', label: 'Input Jasa', icon: '✚', perm: 'viewJasaOmzet' },
-  { to: '/laporan', label: 'Laporan', icon: '▥', perm: 'viewReports' },
-  { to: '/pelanggan', label: 'Pelanggan', icon: '☺', perm: 'viewCustomers' },
-  { to: '/kendaraan', label: 'Kendaraan', icon: '⛟' },
-  { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },
-  { to: '/stok', label: 'Gudang', icon: '▤', perm: 'viewStock' },
-  { to: '/pembelian', label: 'Pembelian & Hutang', icon: '⇩', perm: 'viewPurchases' },
-  // Supplier biasanya dibuka dari Pembelian; menu sendiri untuk peran yang tidak bisa membuka Pembelian (Admin).
-  { to: '/supplier', label: 'Supplier', icon: '⌂', perm: 'viewSuppliers', unless: 'viewPurchases' },
-  { to: '/jasa', label: 'Daftar Jasa', icon: '✦', perm: 'viewServices' },
-  { to: '/mekanik', label: 'Mekanik', icon: '✋', perm: 'editMechanics' },
-  { to: '/pengaturan-invoice', label: 'Pengaturan Invoice', icon: '▭', perm: 'invoiceSettings' },
-  { to: '/pengaturan', label: 'Pengaturan', icon: '⚑', perm: 'settings' },
+  { group: 'Bengkel', items: [
+    { to: '/', label: 'Papan Antrian', icon: SquareKanban, end: true },
+    { to: '/work-order', label: 'Work Order', icon: ClipboardList },
+    { to: '/estimasi', label: 'Estimasi', icon: Calculator, perm: 'viewEstimates' },
+  ] },
+  { group: 'Keuangan', items: [
+    { to: '/invoice', label: 'Invoice', icon: ReceiptText, perm: 'viewInvoices' },
+    { to: '/input-jasa', label: 'Input Jasa', icon: Wrench, perm: 'viewJasaOmzet' },
+    { to: '/laporan', label: 'Laporan', icon: ChartColumn, perm: 'viewReports' },
+  ] },
+  { group: 'Data & gudang', items: [
+    { to: '/pelanggan', label: 'Pelanggan', icon: Users, perm: 'viewCustomers' },
+    { to: '/kendaraan', label: 'Kendaraan', icon: Car },
+    { to: '/sparepart', label: 'Katalog Sparepart', icon: BookOpen },
+    { to: '/stok', label: 'Gudang', icon: Warehouse, perm: 'viewStock' },
+    { to: '/pembelian', label: 'Pembelian & Hutang', icon: ShoppingCart, perm: 'viewPurchases' },
+    // Supplier biasanya dibuka dari Pembelian; menu sendiri untuk peran yang tidak bisa membuka Pembelian (Admin).
+    { to: '/supplier', label: 'Supplier', icon: Truck, perm: 'viewSuppliers', unless: 'viewPurchases' },
+    { to: '/jasa', label: 'Daftar Jasa', icon: ListChecks, perm: 'viewServices' },
+    { to: '/mekanik', label: 'Mekanik', icon: HardHat, perm: 'editMechanics' },
+  ] },
+  { group: 'Pengaturan', items: [
+    { to: '/pengaturan-invoice', label: 'Pengaturan Invoice', icon: FileCog, perm: 'invoiceSettings' },
+    { to: '/pengaturan', label: 'Pengaturan', icon: Settings, perm: 'settings' },
+  ] },
 ]
+
+const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()
 
 export default function Layout() {
   const { profile, role, branch, signOut } = useAuth()
@@ -30,13 +45,14 @@ export default function Layout() {
   const loc = useLocation()
   useEffect(() => setOpen(false), [loc.pathname])
 
-  const items = MENU.filter((m) => (!m.perm || can(role, m.perm)) && !(m.unless && can(role, m.unless)))
+  const allowed = (m) => (!m.perm || can(role, m.perm)) && !(m.unless && can(role, m.unless))
+  const groups = MENU.map((g) => ({ ...g, items: g.items.filter(allowed) })).filter((g) => g.items.length)
 
   return (
     <div className={'shell' + (open ? ' nav-open' : '')}>
       <header className="topbar">
-        <button className="btn-icon menu-btn" onClick={() => setOpen(!open)} aria-label="Menu">☰</button>
-        <div className="brand-sm">Sistem Bengkel</div>
+        <button className="btn-icon menu-btn" onClick={() => setOpen(!open)} aria-label="Menu" aria-expanded={open}><Menu size={22} strokeWidth={1.75} /></button>
+        <div className="brand-sm"><img src="/icon.svg" alt="" width="26" height="26" />Sistem Bengkel</div>
       </header>
       <aside className="sidebar">
         <div className="brand">
@@ -47,18 +63,24 @@ export default function Layout() {
           </div>
         </div>
         <nav>
-          {items.map((m) => (
-            <NavLink key={m.to} to={m.to} end={m.end} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
-              <span className="nav-icon" aria-hidden>{m.icon}</span>{m.label}
-            </NavLink>
+          {groups.map((g) => (
+            <div key={g.group} className="nav-group">
+              <div className="nav-label">{g.group}</div>
+              {g.items.map((m) => (
+                <NavLink key={m.to} to={m.to} end={m.end} className={({ isActive }) => 'nav-item' + (isActive ? ' active' : '')}>
+                  <span className="nav-icon" aria-hidden><m.icon size={18} strokeWidth={1.6} /></span>{m.label}
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="sidebar-foot">
+          <span className="avatar" aria-hidden>{initials(profile?.full_name)}</span>
           <div className="who">
             <strong>{profile?.full_name}</strong>
             <small>{ROLE_LABEL[role]}</small>
           </div>
-          <button className="btn btn-ghost-dark btn-sm" onClick={signOut}>Keluar</button>
+          <button className="btn-icon" onClick={signOut} aria-label="Keluar" title="Keluar"><LogOut size={18} strokeWidth={1.6} /></button>
         </div>
       </aside>
       <div className="scrim" onClick={() => setOpen(false)} />
