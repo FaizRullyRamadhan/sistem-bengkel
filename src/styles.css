@@ -262,26 +262,12 @@ button.stat { cursor: pointer; }
 .pick-list li button { display: block; width: 100%; text-align: left; font: inherit; background: none; border: none; border-bottom: 1px solid var(--line); padding: 9px 11px; cursor: pointer; }
 .pick-list li:last-child button { border-bottom: none; }
 .pick-list li button:hover { background: var(--surface-2); }
-.pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin-top: 10px; }
-.pick-card { display: flex; gap: 10px; align-items: center; text-align: left; font: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px; cursor: pointer; }
-.pick-card:hover { border-color: var(--ink); }
-.pick-photo { width: 52px; height: 52px; flex: none; border-radius: 6px; background: var(--surface-2); display: grid; place-items: center; overflow: hidden; color: var(--muted); font-size: 1.4rem; }
-.pick-photo img { width: 100%; height: 100%; object-fit: cover; }
 .section-title + .seg { margin-top: 0; }
 
 /* ---------- Parts catalogue ---------- */
-.part-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.part-card { display: flex; flex-direction: column; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; padding: 0; cursor: pointer; box-shadow: var(--shadow); }
-.part-card:hover:not(:disabled) { border-color: var(--ink-2); }
-.part-card:disabled { cursor: default; }
-.part-photo { aspect-ratio: 4 / 3; background: var(--surface-2); display: grid; place-items: center; color: #c5beb1; font-size: 2.4rem; overflow: hidden; }
-.part-photo img { width: 100%; height: 100%; object-fit: cover; }
-.part-info { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.part-meta { display: flex; justify-content: space-between; margin-top: auto; padding-top: 8px; font-size: .85rem; font-weight: 600; gap: 6px; flex-wrap: wrap; }
 .stock-low { color: var(--danger); font-weight: 600; }
 .stock-ok { color: var(--spk); font-weight: 600; }
 .photo-preview { max-width: 100%; max-height: 160px; border-radius: 8px; border: 1px solid var(--line); }
-@media (max-width: 520px) { .part-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
 
 /* ---------- Estimate items ---------- */
 .items { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }

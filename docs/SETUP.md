@@ -35,7 +35,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`011_gudang_terpisah.sql`](../supabase/migrations/011_gudang_terpisah.sql), lalu
    [`012_role_developer.sql`](../supabase/migrations/012_role_developer.sql), lalu
    [`013_jasa_omzet.sql`](../supabase/migrations/013_jasa_omzet.sql), lalu
-   [`014_pindahkan_jasa_manual.sql`](../supabase/migrations/014_pindahkan_jasa_manual.sql).
+   [`014_pindahkan_jasa_manual.sql`](../supabase/migrations/014_pindahkan_jasa_manual.sql), lalu
+   [`015_hak_akses_peran.sql`](../supabase/migrations/015_hak_akses_peran.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
@@ -152,23 +153,47 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 7. Kepala Bengkel mengubah status: **Dikerjakan → Menunggu Sparepart → Selesai → Diambil**, dan memilih mekanik.
 8. Setelah **Diambil**, kendaraan hilang dari Papan Antrian. Datanya tetap tersimpan dan bisa dilihat di menu **Work Order** (pilih status "Diambil") atau di **Kendaraan → Riwayat servis**.
 
-## Hak akses per peran (ringkas)
+## Hak akses per peran
 
-Developer punya semua akses Pemilik, ditambah mengelola akun pengguna.
+Keterangan: **ubah** = bisa menambah & mengubah, **lihat** = hanya melihat, ✓ = bisa melakukan, – = tidak bisa / menu tidak muncul.
 
-| | Pemilik | Kepala Bengkel | Admin | Finance | Gudang |
-|---|---|---|---|---|---|
-| Pelanggan & kendaraan | ubah | ubah | ubah | lihat | lihat no. polisi saja |
-| Estimasi (buat & masukkan ke work order) | ubah | ubah | ubah | lihat | lihat |
-| Isi No. SPK | ✓ | ✓ | ✓ | – | – |
-| Work order & status | ubah | ubah | lihat | lihat | lihat |
-| Katalog sparepart | ubah | lihat | lihat | lihat | ubah |
-| Daftar jasa | ubah | lihat | lihat | ubah | – |
-| Mekanik | ubah | ubah | – | – | – |
-| Pengaturan cabang | ✓ | – | – | – | – |
-| Akun pengguna | lihat (ubah: Developer) | – | – | – | – |
+| Fitur | Developer | Pemilik | Kepala Bengkel | Admin | Finance | Gudang |
+|---|---|---|---|---|---|---|
+| Papan antrian | lihat | lihat | lihat | lihat | lihat | lihat |
+| Pelanggan | ubah | ubah | ubah | ubah | lihat | – |
+| Kendaraan | ubah | ubah | ubah | ubah | lihat | lihat |
+| Kendaraan masuk (buat work order) | ✓ | ✓ | ✓ | – | – | – |
+| Estimasi (buat, revisi, cetak) | ubah | ubah | ubah | lihat | lihat | lihat |
+| Masukkan estimasi ke work order & pengerjaan tambahan | ✓ | ✓ | ✓ | – | – | – |
+| Isi No. SPK | ✓ | ✓ | ✓ | ✓ | – | – |
+| Work order: status, pilih mekanik, catatan | ubah | ubah | ubah | ubah | lihat | lihat |
+| Katalog sparepart (untuk estimasi) | ubah | ubah | ubah | lihat | lihat | lihat |
+| Daftar jasa (untuk estimasi) | ubah | ubah | ubah | lihat | ubah | – |
+| Input Jasa (jasa omzet per nopol) | ubah | ubah | ubah | – | ubah | – |
+| Gudang: daftar barang & stok | ubah | ubah | lihat | lihat | lihat | ubah |
+| Gudang: barang masuk, barang keluar ke nopol, batalkan barang keluar | ✓ | ✓ | ✓ | – | – | ✓ |
+| Harga jual batch | ubah | ubah | lihat | lihat | lihat | ubah |
+| Harga beli / modal | ubah | ubah | ubah | – | ubah | lihat |
+| Supplier | ubah | ubah | ubah | lihat | ubah | ubah |
+| Pembelian (catat & batalkan) | ubah | ubah | lihat | – | ubah | ubah |
+| Pembayaran hutang supplier | ubah | ubah | lihat | – | ubah | – |
+| Invoice (buat, terbitkan, batalkan) | ubah | ubah | ubah | lihat | ubah | – |
+| Pembayaran invoice (piutang) | ubah | ubah | lihat | – | ubah | – |
+| Laporan: omzet & laba, piutang, hutang, stok (cetak/Excel) | lihat | lihat | lihat | – | lihat | – |
+| Pengaturan Invoice: kop, nomor & syarat, kolom tambahan | ubah | ubah | ubah | – | lihat | – |
+| Pengaturan Invoice: rekening bank & penandatangan | ubah | ubah | ubah | – | ubah | – |
+| Daftar mekanik | ubah | ubah | ubah | – | – | – |
+| Pengaturan cabang | ✓ | ✓ | – | – | – | – |
+| Akun pengguna (tambah, ubah peran, nonaktifkan) | ubah | lihat | – | – | – | – |
 
-Catatan: Gudang perlu melihat no. polisi di work order, jadi data kendaraan bisa dilihat Gudang, tetapi data pelanggan (nama, HP, alamat) tidak. Admin bisa melihat sisa stok & harga jual saat membuat estimasi, tetapi tidak bisa melihat harga beli.
+Catatan:
+- Developer punya semua akses Pemilik, ditambah satu-satunya yang bisa mengelola akun pengguna.
+- Tidak ada peran login "Mekanik". Mekanik hanya daftar nama yang dipilih di work order.
+- Gudang bisa melihat no. polisi dan data kendaraan, tetapi tidak bisa melihat nama, HP, dan alamat pelanggan.
+- Admin bisa melihat daftar barang gudang, sisa stok, dan harga jual, tetapi tidak bisa melihat harga beli / modal. Admin membuka Supplier dari menu **Supplier**.
+- Kepala Bengkel bisa menambah barang gudang baru saat barang masuk, tetapi tidak bisa mengubah data barang yang sudah ada (nama, stok minimum) atau harga jual batch.
+- Gudang mengisi harga beli saat barang masuk. Setelah itu harga beli hanya bisa diubah Pemilik, Kepala Bengkel, atau Finance (Gudang → buka barang → **Ubah harga**). Modal barang yang sudah keluar dari batch itu ikut diperbarui; nota pembelian, hutang supplier, dan invoice yang sudah terbit tidak berubah.
+- Finance hanya bisa menambah barang gudang baru saat mencatat pembelian.
 
 ## Biaya
 

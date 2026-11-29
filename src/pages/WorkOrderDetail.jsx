@@ -465,7 +465,7 @@ function WoStock({ w }) {
   useEffect(() => { if (see) load() }, [load, see])
   if (!see) return null
 
-  const edit = can(role, 'editStock') && w.status !== 'batal'
+  const edit = can(role, 'moveStock') && w.status !== 'batal'
   const active = (rows || []).filter((r) => !r.cancelled_at)
   const jual = (cat) => active.filter((r) => r.category === cat).reduce((s, r) => s + Number(r.qty) * Number(r.unit_sell_price || 0), 0)
   const modal = active.reduce((s, r) => s + Number(r.qty) * Number(r.unit_buy_price || 0), 0)

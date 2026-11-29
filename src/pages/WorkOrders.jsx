@@ -36,7 +36,7 @@ export default function WorkOrders() {
   return (
     <div>
       <PageHead title="Work Order">
-        {can(role, 'editWorkOrders') && <Link className="btn btn-primary" to="/work-order/baru">+ Kendaraan masuk</Link>}
+        {can(role, 'createWorkOrders') && <Link className="btn btn-primary" to="/work-order/baru">+ Kendaraan masuk</Link>}
       </PageHead>
       <div className="filters">
         <input className="grow" placeholder="Cari no. polisi, no. WO, atau no. SPK…" value={term} onChange={(e) => setTerm(e.target.value)} />

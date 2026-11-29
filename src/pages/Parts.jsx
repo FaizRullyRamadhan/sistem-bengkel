@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { likeTerm, rupiah } from '../lib/format'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
 
-const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', ref_sell_price: '', photo_url: '', is_active: true }
+const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', ref_sell_price: '', is_active: true }
 
 export default function Parts() {
   const { role } = useAuth()
@@ -15,7 +15,6 @@ export default function Parts() {
   const [cats, setCats] = useState([])
   const [editing, setEditing] = useState(null)
   const [showInactive, setShowInactive] = useState(false)
-  const [view, setView] = useState(() => localGet('parts-view') || 'grid')
 
   const load = useCallback(async () => {
     let q = supabase.from('parts').select('*').order('name').limit(300)
@@ -34,7 +33,6 @@ export default function Parts() {
   }, [editing])
 
   const edit = can(role, 'editParts')
-  const switchView = (v) => { setView(v); localSet('parts-view', v) }
 
   return (
     <div>
@@ -48,43 +46,25 @@ export default function Parts() {
           {cats.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Tampilkan nonaktif</label>
-        <div className="seg seg-sm">
-          <button className={view === 'grid' ? 'on' : ''} onClick={() => switchView('grid')}>Katalog</button>
-          <button className={view === 'list' ? 'on' : ''} onClick={() => switchView('list')}>Daftar</button>
-        </div>
       </div>
-      {!rows ? <Loading /> : !rows.length ? <Empty>Belum ada sparepart.</Empty> : view === 'grid' ? (
-        <div className="part-grid">
+      {!rows ? <Loading /> : !rows.length ? <Empty>{term.trim() || cat ? 'Tidak ada sparepart yang cocok.' : 'Belum ada sparepart.'}</Empty> : (
+        <div className="list">
           {rows.map((p) => {
+            const Row = edit ? 'button' : 'div'
             return (
-              <button key={p.id} className={'part-card' + (p.is_active ? '' : ' inactive')} onClick={() => edit && setEditing(p)} disabled={!edit}>
-                <div className="part-photo">{p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <span>⚙</span>}</div>
-                <div className="part-info">
-                  <div className="muted small">{p.code}{p.category ? ' · ' + p.category : ''}</div>
-                  <strong>{p.name}</strong>
-                  <div className="small">{p.brand}</div>
-                  <div className="part-meta">
-                    <span>{p.ref_sell_price ? rupiah(p.ref_sell_price) : <span className="muted">belum ada harga</span>}</span>
-                    <span className="muted">/ {p.unit}</span>
-                  </div>
+              <Row key={p.id} className={'list-row' + (p.is_active ? '' : ' inactive')} {...(edit ? { type: 'button', onClick: () => setEditing(p) } : {})}>
+                <div className="grow">
+                  <strong>{p.name}</strong>{!p.is_active && <span className="muted"> (nonaktif)</span>}
+                  <div className="muted small">{[p.code, p.brand, p.category].filter(Boolean).join(' · ')}</div>
+                  {p.compatibility && <div className="small">Cocok: {p.compatibility}</div>}
                 </div>
-              </button>
+                <div className="r nowrap">
+                  {p.ref_sell_price ? <b>{rupiah(p.ref_sell_price)}</b> : <span className="muted small">belum ada harga</span>}
+                  <div className="muted small">/ {p.unit}</div>
+                </div>
+              </Row>
             )
           })}
-        </div>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Kode</th><th>Nama</th><th>Merek</th><th>Kategori</th><th>Satuan</th><th className="r">Harga estimasi</th></tr></thead>
-            <tbody>
-              {rows.map((p) => (
-                <tr key={p.id} onClick={() => edit && setEditing(p)} className={edit ? 'clickable' : ''}>
-                  <td>{p.code}</td><td>{p.name}{!p.is_active && <span className="muted"> (nonaktif)</span>}</td><td>{p.brand}</td><td>{p.category}</td>
-                  <td>{p.unit}</td><td className="r">{p.ref_sell_price ? rupiah(p.ref_sell_price) : '–'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       )}
       {editing && <PartModal part={editing} categories={cats} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
@@ -95,29 +75,19 @@ export default function Parts() {
 function PartModal({ part, categories, onClose, onSaved }) {
   const toast = useToast()
   const [p, setP] = useState({ ...EMPTY, ...part, ref_sell_price: part.ref_sell_price ?? '' })
-  const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const isNew = !part.id
   const up = (k) => (e) => setP({ ...p, [k]: e.target.value })
-  const preview = useMemo(() => (file ? URL.createObjectURL(file) : p.photo_url), [file, p.photo_url])
 
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      let photo_url = p.photo_url || null
-      if (file) {
-        const ext = (file.name.split('.').pop() || 'jpg').toLowerCase()
-        const path = `${p.code.trim().replace(/[^\w-]/g, '_')}-${Date.now()}.${ext}`
-        const { error } = await supabase.storage.from('part-photos').upload(path, file, { upsert: true, contentType: file.type })
-        if (error) throw error
-        photo_url = supabase.storage.from('part-photos').getPublicUrl(path).data.publicUrl
-      }
       const payload = {
         code: p.code.trim().toUpperCase(), name: p.name.trim(), brand: p.brand || null, category: p.category?.trim() || null,
         unit: p.unit || 'pcs', compatibility: p.compatibility || null,
-        ref_sell_price: p.ref_sell_price === '' ? null : Number(p.ref_sell_price), photo_url, is_active: p.is_active,
+        ref_sell_price: p.ref_sell_price === '' ? null : Number(p.ref_sell_price), is_active: p.is_active,
       }
       const { error } = isNew
         ? await supabase.from('parts').insert(payload)
@@ -147,16 +117,9 @@ function PartModal({ part, categories, onClose, onSaved }) {
             <NumberInput value={p.ref_sell_price} onChange={(x) => setP({ ...p, ref_sell_price: x })} />
           </Field>
           <Field label="Kecocokan kendaraan (opsional)"><input value={p.compatibility || ''} onChange={up('compatibility')} placeholder="Avanza 2015-2021, Xenia" /></Field>
-          <Field label="Foto (opsional)">
-            <input type="file" accept="image/*" capture="environment" onChange={(e) => setFile(e.target.files?.[0] || null)} />
-          </Field>
-          <div>{preview && <img className="photo-preview" src={preview} alt="Foto sparepart" />}</div>
         </div>
         {!isNew && <label className="check"><input type="checkbox" checked={p.is_active} onChange={(e) => setP({ ...p, is_active: e.target.checked })} /> Aktif (tampil di katalog & estimasi)</label>}
       </form>
     </Modal>
   )
 }
-
-function localGet(k) { try { return localStorage.getItem(k) } catch { return null } }
-function localSet(k, v) { try { localStorage.setItem(k, v) } catch { /* abaikan */ } }

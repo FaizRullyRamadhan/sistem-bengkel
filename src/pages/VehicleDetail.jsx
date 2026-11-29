@@ -30,7 +30,7 @@ export default function VehicleDetail() {
     <div>
       <PageHead title={<span className="plate plate-lg">{v.plate_number}</span>} sub={[v.brand, v.model, v.year].filter(Boolean).join(' ')}>
         {can(role, 'editEstimates') && <Link className="btn" to={`/estimasi/baru?vehicle=${v.id}`}>+ Estimasi</Link>}
-        {can(role, 'editWorkOrders') && <Link className="btn btn-primary" to={`/work-order/baru?vehicle=${v.id}`}>Kendaraan masuk</Link>}
+        {can(role, 'createWorkOrders') && <Link className="btn btn-primary" to={`/work-order/baru?vehicle=${v.id}`}>Kendaraan masuk</Link>}
         {can(role, 'editCustomers') && <button className="btn" onClick={() => setEditing(true)}>Ubah</button>}
       </PageHead>
       <div className="card">

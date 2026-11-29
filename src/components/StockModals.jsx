@@ -370,28 +370,48 @@ export async function cancelStockOut(m, toast) {
   return true
 }
 
-// Ubah harga jual satu batch.
-export function BatchPriceModal({ batch, unit, onClose, onSaved }) {
+// Ubah harga satu batch. Harga jual: Gudang / Pemilik. Harga beli (modal): Pemilik / Kepala Bengkel / Finance.
+export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved }) {
   const toast = useToast()
+  const [buy, setBuy] = useState(Number(batch.buy_price))
   const [sell, setSell] = useState(Number(batch.sell_price))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('set_batch_sell_price', { p_batch: batch.id, p_sell: Number(sell) })
+    const changed = []
+    if (canBuy && Number(buy) !== Number(batch.buy_price)) {
+      const { error } = await supabase.rpc('set_batch_buy_price', { p_batch: batch.id, p_buy: Number(buy) })
+      if (error) { setBusy(false); setError(errMsg(error)); return }
+      changed.push('harga beli')
+    }
+    if (canSell && Number(sell) !== Number(batch.sell_price)) {
+      const { error } = await supabase.rpc('set_batch_sell_price', { p_batch: batch.id, p_sell: Number(sell) })
+      if (error) { setBusy(false); setError(errMsg(error)); return }
+      changed.push('harga jual')
+    }
     setBusy(false)
-    if (error) { setError(errMsg(error)); return }
-    toast('Harga jual batch diubah')
+    toast(changed.length ? `Batch ${batch.batch_code || ''}: ${changed.join(' & ')} diubah` : 'Tidak ada perubahan')
     onSaved()
   }
+  const per = unit || 'satuan'
   return (
-    <Modal title={'Harga jual batch ' + (batch.batch_code || '')} onClose={onClose}
-      footer={<><button type="button" className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="batch-price-form" disabled={busy}>Simpan</button></>}>
+    <Modal title={'Ubah harga batch ' + (batch.batch_code || '')} onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="batch-price-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
       <form id="batch-price-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="muted small">Hanya batch ini yang berubah, untuk barang keluar berikutnya. Harga beli tidak bisa diubah.</p>
-        <Field label={'Harga jual per ' + (unit || 'satuan') + ' (Rp)'} required><NumberInput value={sell} onChange={setSell} required autoFocus /></Field>
+        {canBuy && (
+          <Field label={'Harga beli / modal per ' + per + ' (Rp)'} required
+            hint="Modal barang yang sudah keluar dari batch ini ikut diperbarui, jadi laporan laba ikut berubah. Nilai nota pembelian dan hutang supplier tidak berubah.">
+            <NumberInput value={buy} onChange={setBuy} required autoFocus />
+          </Field>
+        )}
+        {canSell && (
+          <Field label={'Harga jual per ' + per + ' (Rp)'} required hint="Berlaku untuk barang keluar berikutnya dari batch ini.">
+            <NumberInput value={sell} onChange={setSell} required autoFocus={!canBuy} />
+          </Field>
+        )}
       </form>
     </Modal>
   )

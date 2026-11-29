@@ -15,9 +15,11 @@ const MENU = [
   { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },
   { to: '/stok', label: 'Gudang', icon: '▤', perm: 'viewStock' },
   { to: '/pembelian', label: 'Pembelian & Hutang', icon: '⇩', perm: 'viewPurchases' },
+  // Supplier biasanya dibuka dari Pembelian; menu sendiri untuk peran yang tidak bisa membuka Pembelian (Admin).
+  { to: '/supplier', label: 'Supplier', icon: '⌂', perm: 'viewSuppliers', unless: 'viewPurchases' },
   { to: '/jasa', label: 'Daftar Jasa', icon: '✦', perm: 'viewServices' },
   { to: '/mekanik', label: 'Mekanik', icon: '✋', perm: 'editMechanics' },
-  { to: '/pengaturan-invoice', label: 'Pengaturan Invoice', icon: '▭', perm: 'bankAccounts' },
+  { to: '/pengaturan-invoice', label: 'Pengaturan Invoice', icon: '▭', perm: 'invoiceSettings' },
   { to: '/pengaturan', label: 'Pengaturan', icon: '⚑', perm: 'settings' },
 ]
 
@@ -28,7 +30,7 @@ export default function Layout() {
   const loc = useLocation()
   useEffect(() => setOpen(false), [loc.pathname])
 
-  const items = MENU.filter((m) => !m.perm || can(role, m.perm))
+  const items = MENU.filter((m) => (!m.perm || can(role, m.perm)) && !(m.unless && can(role, m.unless)))
 
   return (
     <div className={'shell' + (open ? ' nav-open' : '')}>

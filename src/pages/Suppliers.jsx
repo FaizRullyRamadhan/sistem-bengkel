@@ -15,16 +15,18 @@ export default function Suppliers() {
   const [term, setTerm] = useState('')
   const [editing, setEditing] = useState(null)
 
+  const seeDebt = can(role, 'viewPurchases')
+
   const load = useCallback(async () => {
     const [s, p] = await Promise.all([
       supabase.from('suppliers').select('*').order('is_active', { ascending: false }).order('name'),
-      supabase.from('purchases').select('supplier_id, total, paid_amount').eq('branch_id', branch.id)
-        .eq('is_cancelled', false).neq('pay_status', 'lunas'),
+      seeDebt ? supabase.from('purchases').select('supplier_id, total, paid_amount').eq('branch_id', branch.id)
+        .eq('is_cancelled', false).neq('pay_status', 'lunas') : { data: [] },
     ])
     const d = {}
     for (const x of p.data || []) d[x.supplier_id] = (d[x.supplier_id] || 0) + Number(x.total) - Number(x.paid_amount)
     setRows(s.data || []); setDebt(d)
-  }, [branch.id])
+  }, [branch.id, seeDebt])
   useEffect(() => { load() }, [load])
 
   const edit = can(role, 'editSuppliers')
@@ -40,7 +42,7 @@ export default function Suppliers() {
       {!rows ? <Loading /> : !shown.length ? <Empty>Belum ada supplier.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Nama</th><th>Kontak</th><th>No. HP</th><th className="r">Termin</th><th className="r">Sisa hutang</th></tr></thead>
+            <thead><tr><th>Nama</th><th>Kontak</th><th>No. HP</th><th className="r">Termin</th>{seeDebt && <th className="r">Sisa hutang</th>}</tr></thead>
             <tbody>
               {shown.map((s) => (
                 <tr key={s.id} className={(edit ? 'clickable ' : '') + (s.is_active ? '' : 'inactive')} onClick={() => edit && setEditing(s)}>
@@ -48,9 +50,11 @@ export default function Suppliers() {
                   <td>{s.contact_person}</td>
                   <td className="nowrap">{s.phone}</td>
                   <td className="r nowrap">{s.payment_term_days ? s.payment_term_days + ' hari' : 'Tunai'}</td>
-                  <td className="r nowrap">
-                    {debt[s.id] ? <Link to={`/pembelian?supplier=${s.id}&status=belum_lunas`} onClick={(e) => e.stopPropagation()}>{rupiah(debt[s.id])}</Link> : '–'}
-                  </td>
+                  {seeDebt && (
+                    <td className="r nowrap">
+                      {debt[s.id] ? <Link to={`/pembelian?supplier=${s.id}&status=belum_lunas`} onClick={(e) => e.stopPropagation()}>{rupiah(debt[s.id])}</Link> : '–'}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

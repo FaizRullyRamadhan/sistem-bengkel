@@ -20,21 +20,31 @@ export default function StockCard() {
   const [showEmpty, setShowEmpty] = useState(false)
   const [modal, setModal] = useState(null) // {type:'in'|'out'|'price'|'edit', batch?}
 
+  const canBuy = can(role, 'viewBuyPrice')
+
   const load = useCallback(async () => {
     const [p, b, m] = await Promise.all([
       supabase.from('stock_items').select('*').eq('id', id).single(),
-      supabase.from('stock_batches').select('*').eq('item_id', id).eq('branch_id', branch.id).order('received_at'),
-      supabase.from('stock_movements').select('*, batch:stock_batches(batch_code)')
-        .eq('item_id', id).eq('branch_id', branch.id).order('created_at').limit(1000),
+      canBuy
+        ? supabase.from('stock_batches').select('*').eq('item_id', id).eq('branch_id', branch.id).order('received_at')
+        : supabase.rpc('stock_batch_list', { p_branch: branch.id, p_item: id }), // tanpa harga beli
+      canBuy
+        ? supabase.from('stock_movements').select('*, batch:stock_batches(batch_code)')
+          .eq('item_id', id).eq('branch_id', branch.id).order('created_at').limit(1000)
+        : supabase.rpc('stock_move_list', { p_branch: branch.id, p_item: id }),
     ])
     setItem(p.data)
     setBatches(b.data || [])
     setMoves(m.data || [])
-  }, [id, branch.id])
+  }, [id, branch.id, canBuy])
   useEffect(() => { load() }, [load])
 
   if (!item || !batches) return <Loading />
-  const edit = can(role, 'editStock')
+  const edit = can(role, 'editStock')       // ubah data barang & harga jual batch
+  const move = can(role, 'moveStock')       // barang masuk / keluar / batalkan
+  const editBuy = can(role, 'editBuyPrice') // ubah harga beli (modal) batch
+  const priceBtn = edit || editBuy
+  const batchActions = priceBtn || move
   const total = batches.reduce((s, b) => s + Number(b.qty_remaining), 0)
   const value = batches.reduce((s, b) => s + Number(b.qty_remaining) * Number(b.buy_price), 0)
   const shown = batches.filter((b) => showEmpty || Number(b.qty_remaining) > 0)
@@ -53,14 +63,16 @@ export default function StockCard() {
       <PageHead title={<>{item.name}{!item.is_active && <span className="muted"> (nonaktif)</span>}</>}
         sub={[CATEGORY[item.category], item.code, item.brand, item.notes].filter(Boolean).join(' · ')}>
         {edit && <button className="btn" onClick={() => setModal({ type: 'edit' })}>Ubah barang</button>}
-        {edit && <button className="btn" onClick={() => setModal({ type: 'out' })}>− Barang keluar</button>}
-        {edit && <button className="btn btn-primary" onClick={() => setModal({ type: 'in' })}>+ Barang masuk</button>}
+        {move && <button className="btn" onClick={() => setModal({ type: 'out' })}>− Barang keluar</button>}
+        {move && <button className="btn btn-primary" onClick={() => setModal({ type: 'in' })}>+ Barang masuk</button>}
       </PageHead>
 
       <div className="stat-row stat-row-3">
         <div className={'stat' + (low ? ' stat-nospk' : '')}><b className={low ? 'stock-low' : ''}>{num(total)} {item.unit}</b><span>Stok sekarang (min {num(item.min_stock)})</span></div>
         <div className="stat"><b>{batches.filter((b) => Number(b.qty_remaining) > 0).length}</b><span>Batch yang masih ada</span></div>
-        <div className="stat"><b className="stat-money">{rupiah(value)}</b><span>Nilai stok (harga beli)</span></div>
+        {canBuy
+          ? <div className="stat"><b className="stat-money">{rupiah(value)}</b><span>Nilai stok (harga beli)</span></div>
+          : <div className="stat"><b>{batches.length}</b><span>Batch seluruhnya</span></div>}
       </div>
 
       <div className="section-head">
@@ -70,7 +82,7 @@ export default function StockCard() {
       {!shown.length ? <Empty>Belum ada stok untuk barang ini.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Batch</th><th>Masuk</th><th>Asal</th><th className="r">Masuk</th><th className="r">Sisa</th><th className="r">Harga beli</th><th className="r">Harga jual</th>{edit && <th />}</tr></thead>
+            <thead><tr><th>Batch</th><th>Masuk</th><th>Asal</th><th className="r">Masuk</th><th className="r">Sisa</th>{canBuy && <th className="r">Harga beli</th>}<th className="r">Harga jual</th>{batchActions && <th />}</tr></thead>
             <tbody>
               {shown.map((b) => (
                 <tr key={b.id} className={Number(b.qty_remaining) > 0 ? '' : 'inactive'}>
@@ -79,12 +91,12 @@ export default function StockCard() {
                   <td>{SOURCE_LABEL[b.source] || b.source}</td>
                   <td className="r">{num(b.qty_in)}</td>
                   <td className="r"><b>{num(b.qty_remaining)}</b></td>
-                  <td className="r nowrap">{rupiah(b.buy_price)}</td>
+                  {canBuy && <td className="r nowrap">{rupiah(b.buy_price)}</td>}
                   <td className="r nowrap">{rupiah(b.sell_price)}</td>
-                  {edit && (
+                  {batchActions && (
                     <td className="r nowrap">
-                      <button className="btn btn-sm" onClick={() => setModal({ type: 'price', batch: b })}>Harga jual</button>
-                      {Number(b.qty_remaining) > 0 && <button className="btn btn-sm" onClick={() => setModal({ type: 'out', batch: b })}>Keluar</button>}
+                      {priceBtn && <button className="btn btn-sm" onClick={() => setModal({ type: 'price', batch: b })}>Ubah harga</button>}
+                      {move && Number(b.qty_remaining) > 0 && <button className="btn btn-sm" onClick={() => setModal({ type: 'out', batch: b })}>Keluar</button>}
                     </td>
                   )}
                 </tr>
@@ -98,7 +110,7 @@ export default function StockCard() {
       {!rows.length ? <Empty>Belum ada riwayat.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Waktu</th><th>Jenis</th><th>Batch</th><th>Keterangan</th><th className="r">Masuk</th><th className="r">Keluar</th><th className="r">Saldo</th>{edit && <th />}</tr></thead>
+            <thead><tr><th>Waktu</th><th>Jenis</th><th>Batch</th><th>Keterangan</th><th className="r">Masuk</th><th className="r">Keluar</th><th className="r">Saldo</th>{move && <th />}</tr></thead>
             <tbody>
               {rows.map((m) => (
                 <tr key={m.id} className={m.cancelled_at ? 'inactive' : ''}>
@@ -113,7 +125,7 @@ export default function StockCard() {
                   <td className="r">{Number(m.qty) > 0 ? num(m.qty) : ''}</td>
                   <td className="r">{Number(m.qty) < 0 ? num(-m.qty) : ''}</td>
                   <td className="r"><b>{num(m.saldo)}</b></td>
-                  {edit && <td className="r">{canCancelMove(m) && <button className="btn btn-sm" onClick={() => cancel(m)}>Batalkan</button>}</td>}
+                  {move && <td className="r">{canCancelMove(m) && <button className="btn btn-sm" onClick={() => cancel(m)}>Batalkan</button>}</td>}
                 </tr>
               ))}
             </tbody>
@@ -124,7 +136,7 @@ export default function StockCard() {
       {modal?.type === 'edit' && <ItemModal item={item} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.type === 'in' && <StockInModal item={item} branchId={branch.id} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.type === 'out' && <StockOutModal item={item} batch={modal.batch} branchId={branch.id} onClose={() => setModal(null)} onSaved={done} />}
-      {modal?.type === 'price' && <BatchPriceModal batch={modal.batch} unit={item.unit} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.type === 'price' && <BatchPriceModal batch={modal.batch} unit={item.unit} canBuy={editBuy} canSell={edit} onClose={() => setModal(null)} onSaved={done} />}
     </div>
   )
 }
