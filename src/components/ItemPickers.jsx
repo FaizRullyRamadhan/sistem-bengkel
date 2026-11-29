@@ -8,11 +8,13 @@ export function PartPickerModal({ onPick, onClose }) {
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState([])
 
+  // Daftar sparepart hanya muncul setelah pengguna mengetik (tidak ada saran awal)
   useEffect(() => {
+    if (!term.trim()) { setRows([]); return }
     const h = setTimeout(async () => {
-      let q = supabase.from('parts').select('*').eq('is_active', true).order('name').limit(40)
-      if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
-      const { data } = await q
+      const { data } = await supabase.from('parts').select('*').eq('is_active', true)
+        .or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
+        .order('name').limit(40)
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
@@ -31,6 +33,7 @@ export function PartPickerModal({ onPick, onClose }) {
     <Modal title="Pilih sparepart" onClose={onClose} wide>
       <input autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
       <div className="list mt">
+        {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart yang cocok di katalog.</div>}
         {rows.map((p) => (
           <button key={p.id} className="list-row" onClick={() => pick(p)}>
             <div className="grow">

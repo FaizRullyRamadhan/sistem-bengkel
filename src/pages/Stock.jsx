@@ -16,6 +16,7 @@ export default function Stock() {
   const [term, setTerm] = useState('')
   const [items, setItems] = useState(null)
   const [batches, setBatches] = useState([])
+  const [noBuy, setNoBuy] = useState([]) // batch yang harga belinya belum diisi
   const [showInactive, setShowInactive] = useState(false)
   const [modal, setModal] = useState(null) // 'in' | 'out' | 'new'
 
@@ -24,14 +25,18 @@ export default function Stock() {
   const load = useCallback(async () => {
     let q = supabase.from('stock_items').select('*').order('name').limit(2000)
     if (!showInactive) q = q.eq('is_active', true)
-    const [p, b] = await Promise.all([
+    const [p, b, nb] = await Promise.all([
       q,
       canBuy
         ? supabase.from('stock_batches').select('item_id, qty_remaining, buy_price').eq('branch_id', branch.id).gt('qty_remaining', 0)
         : supabase.rpc('stock_batch_list', { p_branch: branch.id, p_item: null, p_only_available: true }), // tanpa harga beli
+      canBuy
+        ? supabase.from('stock_batches').select('id, item_id, batch_code, item:stock_items(name)').eq('branch_id', branch.id).is('buy_price', null).order('received_at').limit(200)
+        : Promise.resolve({ data: [] }),
     ])
     setItems(p.data || [])
     setBatches(b.data || [])
+    setNoBuy(nb.data || [])
   }, [branch.id, showInactive, canBuy])
   useEffect(() => { load() }, [load])
 
@@ -74,6 +79,17 @@ export default function Stock() {
           ? <div className="stat"><b className="stat-money">{rupiah(totalValue)}</b><span>Nilai stok (harga beli)</span></div>
           : <div className="stat"><b>{num(inCat.reduce((s, p) => s + (agg[p.id]?.n || 0), 0))}</b><span>Batch yang masih ada</span></div>}
       </div>
+
+      {noBuy.length > 0 && (
+        <div className="alert alert-info">
+          <b>{noBuy.length} batch belum ada harga beli</b>{can(role, 'editBuyPrice') ? ' (isi lewat Ubah harga di kartu stok)' : ' (diisi Finance)'}:{' '}
+          {noBuy.slice(0, 8).map((x, i) => (
+            <span key={x.id}>{i > 0 && ', '}<Link to={'/stok/' + x.item_id}>{x.item?.name || 'Barang'}</Link> <span className="muted small">{x.batch_code}</span></span>
+          ))}
+          {noBuy.length > 8 && <span className="muted"> dan {noBuy.length - 8} lainnya</span>}.
+          <div className="small muted">Selama harga beli kosong, modal barang itu dihitung Rp 0 di laporan laba.</div>
+        </div>
+      )}
 
       <div className="filters">
         <input className="grow" placeholder="Cari nama, kode, merek…" value={term} onChange={(e) => setTerm(e.target.value)} />

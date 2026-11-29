@@ -175,6 +175,13 @@ div.list-row { cursor: default; }
 .table tr.clickable { cursor: pointer; }
 .table tr.clickable:hover td { background: var(--surface-2); }
 .table tr.sub td { background: var(--surface-2); }
+.table tr.row-open td { background: var(--surface-2); border-bottom-color: transparent; }
+.table tr.detail-row > td { background: var(--surface-2); padding: 2px 12px 14px 34px; }
+.table .caret { display: inline-block; width: 1em; color: var(--muted); font-size: .8rem; }
+.table-sub { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; font-size: .86rem; }
+.table-sub th { background: transparent; padding: 6px 10px; }
+.table-sub td { padding: 6px 10px; }
+@media (max-width: 640px) { .table tr.detail-row > td { padding-left: 8px; padding-right: 8px; } }
 .table select, .table input:not([type=checkbox]) { min-width: 140px; }
 .dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 12px; margin: 0 0 8px; font-size: .92rem; }
 .dl dt { color: var(--muted); }
