@@ -19,7 +19,7 @@ Aplikasi manajemen bengkel mobil berbasis web (PWA): bisa dibuka di laptop dan H
 | Estimasi | Pilih sparepart dari katalog (dan batch-nya), jasa dari daftar atau ketik manual. Diskon per baris (%) dan diskon total (Rp). Status Draf → Dikirim → Disetujui / Ditolak. Revisi tersimpan (Revisi 1, 2, …). Cetak / simpan PDF. Satu klik jadi work order. Kendaraan yang sudah Selesai (menunggu diambil) tidak bisa dibuatkan estimasi baru dan disembunyikan dari daftar. Gudang melihat estimasi tanpa harga. |
 | SPK | No. SPK, tanggal, pemberi (pelanggan/asuransi), nama pemberi, no. klaim, unggah foto/PDF SPK. |
 | Antrian & work order | Papan antrian per status dengan warna **Belum SPK** (oranye) / **Sudah SPK** (hijau), filter, peringatan > 3 hari belum SPK. Status: Antri → Dikerjakan → Menunggu Sparepart → Selesai → Diambil. **Tidak bisa "Dikerjakan" sebelum No. SPK diisi** (dijaga di database). Pilih mekanik. Tanggal & jam masuk dan keluar (diambil) bisa diatur manual. |
-| Pengaturan | Kelola pengguna & peran (khusus Developer), data cabang (siap multi-cabang), data mekanik (bisa diubah). |
+| Pengaturan | Daftar akun pengguna & peran (hanya Developer yang bisa melihat dan mengelola), data cabang (siap multi-cabang), data mekanik (bisa diubah). |
 | Offline ringan | Aplikasi tetap terbuka saat internet putus, data terakhir bisa dibaca, ada tanda "Sedang offline". |
 
 ## Isi MVP Minggu 2

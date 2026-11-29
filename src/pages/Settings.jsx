@@ -5,22 +5,26 @@ import { ROLE_LABEL, can } from '../lib/roles'
 import { PageHead, Field, Modal, ErrorBox, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
 
 export default function Settings() {
-  const [tab, setTab] = useState('users')
+  const { role } = useAuth()
+  // Daftar akun pengguna hanya untuk Developer (Pemilik hanya mengatur cabang)
+  const manage = can(role, 'manageUsers')
+  const [tab, setTab] = useState(manage ? 'users' : 'branch')
   return (
     <div>
       <PageHead title="Pengaturan" />
-      <div className="seg">
-        <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Pengguna</button>
-        <button className={tab === 'branch' ? 'on' : ''} onClick={() => setTab('branch')}>Cabang</button>
-      </div>
-      {tab === 'users' ? <Users /> : <Branches />}
+      {manage && (
+        <div className="seg">
+          <button className={tab === 'users' ? 'on' : ''} onClick={() => setTab('users')}>Pengguna</button>
+          <button className={tab === 'branch' ? 'on' : ''} onClick={() => setTab('branch')}>Cabang</button>
+        </div>
+      )}
+      {manage && tab === 'users' ? <Users /> : <Branches />}
     </div>
   )
 }
 
 function Users() {
-  const { user, role, reload } = useAuth()
-  const manage = can(role, 'manageUsers')
+  const { user, reload } = useAuth()
   const toast = useToast()
   const [rows, setRows] = useState(null)
   const [branches, setBranches] = useState([])
@@ -54,10 +58,8 @@ function Users() {
   return (
     <div className="mt">
       <div className="section-head tight">
-        <p className="muted small">
-          {manage ? 'Mekanik tidak perlu akun. Datanya diatur di menu Mekanik.' : 'Akun pengguna hanya bisa dibuat dan diubah oleh Developer. Hubungi Developer bila perlu akun baru atau perubahan akses.'}
-        </p>
-        {manage && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Pengguna</button>}
+        <p className="muted small">Hanya Developer yang bisa melihat daftar ini. Mekanik tidak perlu akun. Datanya diatur di menu Mekanik.</p>
+        <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Pengguna</button>
       </div>
       <ErrorBox error={error} />
       <div className="table-wrap">
@@ -66,33 +68,21 @@ function Users() {
           <tbody>
             {rows.map((p) => (
               <tr key={p.id} className={p.is_active ? '' : 'inactive'}>
-                {manage ? (
-                  <>
-                    <td><EditableName p={p} onSave={(full_name) => update(p, { full_name })} /></td>
-                    <td className="small">{p.email}</td>
-                    <td>
-                      <select value={p.role || ''} onChange={(e) => update(p, { role: e.target.value || null })}>
-                        <option value="">— belum diberi akses —</option>
-                        {Object.entries(ROLE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                      </select>
-                    </td>
-                    <td>
-                      <select value={p.branch_id || ''} onChange={(e) => update(p, { branch_id: e.target.value || null })}>
-                        <option value="">—</option>
-                        {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                      </select>
-                    </td>
-                    <td><input type="checkbox" checked={p.is_active} onChange={(e) => update(p, { is_active: e.target.checked })} /></td>
-                  </>
-                ) : (
-                  <>
-                    <td>{p.full_name || '–'}</td>
-                    <td className="small">{p.email}</td>
-                    <td>{ROLE_LABEL[p.role] || <span className="muted">belum diberi akses</span>}</td>
-                    <td>{branches.find((b) => b.id === p.branch_id)?.name || '–'}</td>
-                    <td>{p.is_active ? 'Ya' : 'Tidak'}</td>
-                  </>
-                )}
+                <td><EditableName p={p} onSave={(full_name) => update(p, { full_name })} /></td>
+                <td className="small">{p.email}</td>
+                <td>
+                  <select value={p.role || ''} onChange={(e) => update(p, { role: e.target.value || null })}>
+                    <option value="">— belum diberi akses —</option>
+                    {Object.entries(ROLE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </td>
+                <td>
+                  <select value={p.branch_id || ''} onChange={(e) => update(p, { branch_id: e.target.value || null })}>
+                    <option value="">—</option>
+                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </td>
+                <td><input type="checkbox" checked={p.is_active} onChange={(e) => update(p, { is_active: e.target.checked })} /></td>
               </tr>
             ))}
           </tbody>
