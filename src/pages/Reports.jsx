@@ -36,7 +36,8 @@ export default function Reports() {
 const monthLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 
 // Omzet & laba per kendaraan (work order) yang selesai di periode:
-//   jasa dari work order + sparepart & material yang dikeluarkan gudang ke nopol itu (harga jual gudang).
+//   jasa yang diinput per nopol (menu Input Jasa, bukan dari estimasi) + sparepart & material yang dikeluarkan
+//   gudang ke nopol itu (harga jual gudang).
 //   Laba kotor = omzet - harga beli barang gudang tersebut.
 function Revenue() {
   const { branch } = useAuth()
@@ -119,12 +120,12 @@ function Revenue() {
             <div className="stat stat-spk"><b className="stat-money">{rupiah(data.sum.laba)}</b><span>Laba kotor</span></div>
           </div>
           <div className="stat-row stat-row-3">
-            <div className="stat"><b className="stat-money">{rupiah(data.sum.jasa)}</b><span>Jasa</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.jasa)}</b><span>Jasa (input per nopol)</span></div>
             <div className="stat"><b className="stat-money">{rupiah(data.sum.sparepart)}</b><span>Sparepart (gudang)</span></div>
             <div className="stat"><b className="stat-money">{rupiah(data.sum.material)}</b><span>Material (gudang)</span></div>
           </div>
           <p className="small muted">
-            Omzet dihitung saat work order <b>Selesai</b>: jasa dari work order + sparepart & material yang dikeluarkan Gudang ke nopol itu
+            Omzet dihitung saat work order <b>Selesai</b>: jasa yang diinput Finance per nopol (menu <Link to="/input-jasa">Input Jasa</Link>, bukan dari estimasi) + sparepart & material yang dikeluarkan Gudang ke nopol itu
             (harga jual gudang). Laba kotor = omzet − harga beli barang tersebut. Tanpa PPN.
           </p>
           {!data.done.length ? <Empty>Belum ada kendaraan selesai di periode ini.</Empty> : group === 'nopol' ? (
@@ -163,12 +164,12 @@ function Revenue() {
           {data.wip.length > 0 && (
             <>
               <h3 className="section-title mt">Masih dikerjakan (belum masuk omzet)</h3>
-              <p className="small muted">Kendaraan ini sudah menerima barang dari gudang. Nilainya masuk omzet saat work order Selesai.</p>
+              <p className="small muted">Kendaraan ini sudah punya jasa atau barang dari gudang. Nilainya masuk omzet saat work order Selesai.</p>
               <div className="list">
                 {data.wip.map((r) => (
                   <Link key={r.work_order_id} to={'/work-order/' + r.work_order_id} className="list-row">
                     <div className="grow"><b className="plate">{r.plate_number}</b> <span className="muted small">{r.wo_number} · {WO_STATUS[r.status]}</span></div>
-                    <span className="small muted nowrap">barang {rupiah(r.sparepart + r.material)}</span>
+                    <span className="small muted nowrap">jasa {rupiah(r.jasa)} · barang {rupiah(r.sparepart + r.material)}</span>
                   </Link>
                 ))}
               </div>

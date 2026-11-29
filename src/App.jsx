@@ -30,6 +30,7 @@ import InvoiceSettings from './pages/InvoiceSettings'
 import Invoices from './pages/Invoices'
 import InvoiceEdit from './pages/InvoiceEdit'
 import Reports from './pages/Reports'
+import JasaOmzet from './pages/JasaOmzet'
 
 export default function App() {
   if (!isConfigured) return <NotConfigured />
@@ -77,6 +78,7 @@ function Gate() {
         <Route path="invoice" element={guard('viewInvoices', <Invoices />)} />
         <Route path="invoice/:id" element={guard('viewInvoices', <InvoiceEdit />)} />
         <Route path="laporan" element={guard('viewReports', <Reports />)} />
+        <Route path="input-jasa" element={guard('viewJasaOmzet', <JasaOmzet />)} />
         <Route path="jasa" element={guard('viewServices', <Services />)} />
         <Route path="mekanik" element={guard('editMechanics', <Mechanics />)} />
         <Route path="pengaturan" element={guard('settings', <Settings />)} />

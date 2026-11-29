@@ -9,7 +9,7 @@ import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast, confirmDialog } from '../components/ui'
 import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
-import { WoServiceModal } from '../components/WoItemModals'
+import { JasaModal, JASA_SELECT, deleteJasa } from '../components/JasaModals'
 import { StockOutModal, CategoryTag, cancelStockOut } from '../components/StockModals'
 import { PayBadge } from '../lib/finance'
 
@@ -26,7 +26,6 @@ export default function WorkOrderDetail() {
   const [notesOpen, setNotesOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [related, setRelated] = useState({ parent: null, children: [] })
-  const [svcItem, setSvcItem] = useState(null) // {} = jasa baru
   const [invoices, setInvoices] = useState([])
   const nav = useNavigate()
 
@@ -66,7 +65,6 @@ export default function WorkOrderDetail() {
   const closed = w.status === 'diambil' || w.status === 'batal'
   const activeInv = invoices.filter((x) => x.status !== 'batal')
   const invoiced = activeInv.some((x) => x.status === 'terbit' && x.kind !== 'own_risk')
-  const editSvc = can(role, 'editWoServices') && w.status !== 'batal' && !invoiced
 
   async function makeInvoice() {
     setBusy(true); setError('')
@@ -227,7 +225,6 @@ export default function WorkOrderDetail() {
         <div className="section-head tight">
           <h3 className="section-title">Estimasi & pekerjaan</h3>
           <div className="row gap wrap">
-          {editSvc && <button className="btn btn-sm" onClick={() => setSvcItem({})}>+ Jasa</button>}
           {can(role, 'editEstimates') && !closed && (
             ests.length
               ? <Link className="btn btn-sm" to={`/estimasi/baru?parent=${w.is_additional && w.parent_work_order_id ? w.parent_work_order_id : w.id}`}>+ Pengerjaan tambahan (unit baru)</Link>
@@ -235,7 +232,7 @@ export default function WorkOrderDetail() {
           )}
           </div>
         </div>
-        <p className="small muted">Isi estimasi dipakai untuk tagihan (invoice). Stok gudang dicatat terpisah di bagian Barang dari gudang.</p>
+        <p className="small muted">Isi estimasi hanya dipakai untuk tagihan (invoice). Omzet dihitung dari bagian <b>Jasa (omzet)</b> dan <b>Barang dari gudang</b> di bawah.</p>
         {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
           <div key={g.key} className="wo-group">
             <div className="wo-group-head">
@@ -250,19 +247,16 @@ export default function WorkOrderDetail() {
             {g.items.length > 0 && (
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th><th /></tr></thead>
+                  <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></tr></thead>
                   <tbody>
                     {g.items.map((i) => (
                       <tr key={i.id}>
                         <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
                         <td className="r">{num(i.qty)} {i.unit || ''}</td><td className="r">{rupiah(i.unit_price)}</td>
                         <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
-                        <td className="r nowrap">
-                          {i.item_type === 'jasa' && editSvc && <button className="btn btn-sm" onClick={() => setSvcItem(i)}>Ubah</button>}
-                        </td>
                       </tr>
                     ))}
-                    <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td><td /></tr>
+                    <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td></tr>
                   </tbody>
                 </table>
               </div>
@@ -273,12 +267,13 @@ export default function WorkOrderDetail() {
           <div className="totals">
             {Number(w.discount_total) > 0 && <div><span>Subtotal</span><span>{rupiah(subtotalAll)}</span></div>}
             {Number(w.discount_total) > 0 && <div><span>Diskon estimasi</span><span>− {rupiah(w.discount_total)}</span></div>}
-            <div className="grand"><span>Total pekerjaan</span><span>{rupiah(total)}</span></div>
-            <span className="muted small r">belum termasuk PPN</span>
+            <div className="grand"><span>Total estimasi</span><span>{rupiah(total)}</span></div>
+            <span className="muted small r">dasar tagihan · belum termasuk PPN</span>
           </div>
         )}
       </div>
 
+      <WoJasa w={w} />
       <WoStock w={w} />
 
       <div className="card">
@@ -292,7 +287,6 @@ export default function WorkOrderDetail() {
       </div>
 
       {spkOpen && <SpkModal w={w} onClose={() => setSpkOpen(false)} onSaved={() => { setSpkOpen(false); setError(''); toast('SPK disimpan'); load() }} />}
-      {svcItem && <WoServiceModal woId={w.id} item={svcItem.id ? svcItem : null} onClose={() => setSvcItem(null)} onSaved={() => { setSvcItem(null); load() }} />}
       {notesOpen && <NotesModal w={w} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
     </div>
   )
@@ -399,6 +393,62 @@ function groupItems(items, ests) {
   const rest = items.filter((i) => !i.source_estimate_number || !known.has(i.source_estimate_number))
   if (rest.length) groups.push({ key: '_lain', label: 'Tambahan di work order', est: null, items: rest })
   return groups
+}
+
+// Jasa yang diinput Finance untuk nopol ini (masuk omzet). Terpisah dari jasa di estimasi.
+function WoJasa({ w }) {
+  const { role, branch } = useAuth()
+  const toast = useToast()
+  const [rows, setRows] = useState(null)
+  const [modal, setModal] = useState(null) // { entry? }
+  const see = can(role, 'viewJasaOmzet')
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('wo_jasa').select(JASA_SELECT).eq('work_order_id', w.id).order('created_at')
+    setRows(data || [])
+  }, [w.id])
+  useEffect(() => { if (see) load() }, [load, see])
+  if (!see) return null
+
+  const edit = can(role, 'editJasaOmzet') && w.status !== 'batal'
+  const total = (rows || []).reduce((s, r) => s + Number(r.amount), 0)
+  async function remove(r) { if (await deleteJasa(r, toast)) load() }
+
+  return (
+    <div className="card">
+      <div className="section-head tight">
+        <h3 className="section-title">Jasa (omzet)</h3>
+        {edit && <button className="btn btn-primary btn-sm" onClick={() => setModal({})}>+ Input jasa</button>}
+      </div>
+      <p className="small muted">Jasa yang diinput Finance untuk kendaraan ini. Nilainya masuk omzet saat work order Selesai. Tidak diambil dari estimasi.</p>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada jasa yang diinput untuk nopol ini.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Jasa</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Jumlah</th>{edit && <th />}</tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.description}<div className="small muted">{[tanggal(r.created_at), r.creator?.full_name, r.notes].filter(Boolean).join(' · ')}</div></td>
+                  <td className="r">{num(r.qty)}</td>
+                  <td className="r nowrap">{rupiah(r.unit_price)}</td>
+                  <td className="r nowrap">{rupiah(r.amount)}</td>
+                  {edit && <td className="r nowrap">
+                    <button className="btn btn-sm" onClick={() => setModal({ entry: r })}>Ubah</button>
+                    <button className="btn btn-sm btn-danger-o" onClick={() => remove(r)}>Hapus</button>
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows?.length > 0 && <div className="totals"><div className="grand"><span>Total jasa</span><span>{rupiah(total)}</span></div></div>}
+      {modal && (
+        <JasaModal entry={modal.entry} branchId={branch.id}
+          wo={modal.entry ? undefined : { work_order_id: w.id, number: w.number, plate_number: w.vehicle?.plate_number, status: w.status, customer_name: w.customer?.name }}
+          onClose={() => setModal(null)} onSaved={() => { setModal(null); load() }} />
+      )}
+    </div>
+  )
 }
 
 // Sparepart & material yang dikeluarkan Gudang ke work order ini (masuk omzet & laba).
