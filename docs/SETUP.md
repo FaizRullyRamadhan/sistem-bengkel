@@ -34,7 +34,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`010_pembayaran_piutang.sql`](../supabase/migrations/010_pembayaran_piutang.sql), lalu
    [`011_gudang_terpisah.sql`](../supabase/migrations/011_gudang_terpisah.sql), lalu
    [`012_role_developer.sql`](../supabase/migrations/012_role_developer.sql), lalu
-   [`013_jasa_omzet.sql`](../supabase/migrations/013_jasa_omzet.sql).
+   [`013_jasa_omzet.sql`](../supabase/migrations/013_jasa_omzet.sql), lalu
+   [`014_pindahkan_jasa_manual.sql`](../supabase/migrations/014_pindahkan_jasa_manual.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
@@ -182,4 +183,5 @@ Catatan: Gudang perlu melihat no. polisi di work order, jadi data kendaraan bisa
 | "Email atau password salah" | Cek di Supabase → Authentication → Users apakah akunnya ada dan sudah confirmed. |
 | "Akun belum aktif" | Developer belum memberi peran. Developer buka Pengaturan → Pengguna dan pilih perannya. |
 | Pengguna baru tidak bisa login | "Confirm email" masih aktif (langkah 3). Matikan, atau konfirmasi manual di Authentication → Users. |
+| Tampilan belum berubah setelah pembaruan (mis. menu baru belum muncul) | Aplikasi masih versi lama di cache. Tutup semua tab aplikasi lalu buka lagi; di komputer bisa tekan **Ctrl+Shift+R**. Di HP, tutup aplikasi dari daftar aplikasi terbuka lalu buka lagi. |
 | Aplikasi tidak bisa dibuka setelah lama tidak dipakai | Project Supabase Free dijeda. Buka dashboard Supabase dan klik **Restore project**. |
