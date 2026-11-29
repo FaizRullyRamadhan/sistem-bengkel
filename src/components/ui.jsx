@@ -1,17 +1,33 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-export function Modal({ title, onClose, children, footer, wide }) {
+// Urutan modal yang sedang terbuka. Tombol Esc hanya menutup modal paling atas
+// (mis. pop-up konfirmasi di atas form, form-nya tetap terbuka).
+const modalStack = []
+
+export function Modal({ title, onClose, children, footer, wide, size, className }) {
+  const token = useRef(null)
+  if (!token.current) token.current = {}
   useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose?.()
+    const me = token.current
+    modalStack.push(me)
+    return () => { const i = modalStack.indexOf(me); if (i >= 0) modalStack.splice(i, 1) }
+  }, [])
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || modalStack[modalStack.length - 1] !== token.current) return
+      e.stopPropagation()
+      onClose?.()
+    }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
+  const cls = 'modal' + (wide || size === 'wide' ? ' modal-wide' : '') + (size === 'sm' ? ' modal-sm' : '') + (size === 'doc' ? ' modal-doc' : '') + (size === 'docwide' ? ' modal-doc-wide' : '')
   // Modal dirender di luar halaman (portal) supaya form di dalam modal tidak bertumpuk
   // dengan form halaman. Event submit juga dihentikan agar tidak ikut menyimpan form halaman.
   return createPortal(
-    <div className="modal-backdrop" onSubmit={(e) => e.stopPropagation()} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={'modal' + (wide ? ' modal-wide' : '')} role="dialog" aria-modal="true" aria-label={title}>
+    <div className={'modal-backdrop' + (className ? ' ' + className : '')} onSubmit={(e) => e.stopPropagation()} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+      <div className={cls} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="btn-icon" onClick={onClose} aria-label="Tutup">✕</button>
@@ -21,6 +37,70 @@ export function Modal({ title, onClose, children, footer, wide }) {
       </div>
     </div>,
     document.body
+  )
+}
+
+// ---------- Pop-up konfirmasi / pemberitahuan / isian (pengganti dialog bawaan browser) ----------
+// Bisa dipanggil dari mana saja:
+//   if (!(await confirmDialog('Hapus data ini?', { danger: true, ok: 'Hapus' }))) return
+//   const alasan = await promptDialog('Alasan pembatalan', { label: 'Alasan' })  // null = dibatalkan
+//   await alertDialog('Gagal menyimpan')
+let showDialog = null
+
+export function confirmDialog(message, opts = {}) {
+  if (!showDialog) return Promise.resolve(window.confirm(message))
+  return showDialog({ kind: 'confirm', message, ...opts })
+}
+export function alertDialog(message, opts = {}) {
+  if (!showDialog) { window.alert(message); return Promise.resolve() }
+  return showDialog({ kind: 'alert', message, ...opts })
+}
+export function promptDialog(message, opts = {}) {
+  if (!showDialog) return Promise.resolve(window.prompt(message, opts.value || ''))
+  return showDialog({ kind: 'prompt', message, ...opts })
+}
+
+export function DialogHost() {
+  const [queue, setQueue] = useState([])
+  useEffect(() => {
+    showDialog = (d) => new Promise((resolve) => setQueue((q) => [...q, { ...d, resolve, id: Math.random() }]))
+    return () => { showDialog = null }
+  }, [])
+  const d = queue[0]
+  if (!d) return null
+  const done = (v) => { d.resolve(v); setQueue((q) => q.slice(1)) }
+  return <DialogBox key={d.id} d={d} done={done} />
+}
+
+function DialogBox({ d, done }) {
+  const [text, setText] = useState(d.value || '')
+  const okRef = useRef(null)
+  const inputRef = useRef(null)
+  useEffect(() => { (d.kind === 'prompt' ? inputRef : okRef).current?.focus() }, [d.kind])
+  const cancelValue = d.kind === 'confirm' ? false : d.kind === 'prompt' ? null : undefined
+  const cancel = () => done(cancelValue)
+  function submit(e) {
+    e.preventDefault()
+    if (d.kind === 'prompt' && d.required && !text.trim()) return inputRef.current?.focus()
+    done(d.kind === 'confirm' ? true : d.kind === 'prompt' ? text.trim() : undefined)
+  }
+  const title = d.title || (d.kind === 'alert' ? (d.error ? 'Gagal' : 'Pemberitahuan') : 'Konfirmasi')
+  const okLabel = d.ok || (d.kind === 'alert' ? 'OK' : d.kind === 'prompt' ? 'Simpan' : 'Ya, lanjutkan')
+  return (
+    <Modal title={title} size="sm" className="dialog-backdrop" onClose={cancel}
+      footer={<>
+        {d.kind !== 'alert' && <button type="button" className="btn" onClick={cancel}>{d.cancel || 'Batal'}</button>}
+        <button ref={okRef} className={'btn ' + (d.danger ? 'btn-danger' : 'btn-primary')} form="dialog-form">{okLabel}</button>
+      </>}>
+      <form id="dialog-form" onSubmit={submit}>
+        <div className={'dialog-msg' + (d.error ? ' dialog-msg-error' : '')}>{d.message}</div>
+        {d.kind === 'prompt' && (
+          <Field label={d.label || 'Isian'} required={d.required}>
+            <input ref={inputRef} value={text} onChange={(e) => setText(e.target.value)} placeholder={d.placeholder || ''} />
+          </Field>
+        )}
+      </form>
+    </Modal>
   )
 }
 

@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { rupiah, tanggal, today } from '../lib/format'
 import { PAY_METHOD, bankLabel, daysUntil } from '../lib/finance'
-import { Modal, Field, ErrorBox, NumberInput, useToast } from './ui'
+import { Modal, Field, ErrorBox, NumberInput, useToast, confirmDialog } from './ui'
 
 // Daftar pembayaran sebuah invoice + catat / batalkan pembayaran.
 export function InvoicePayments({ inv, onChanged }) {
@@ -25,7 +25,7 @@ export function InvoicePayments({ inv, onChanged }) {
   const due = daysUntil(inv.due_date)
 
   async function cancel(p) {
-    if (!window.confirm(`Batalkan pembayaran ${rupiah(p.amount)} tanggal ${tanggal(p.paid_at)}?`)) return
+    if (!(await confirmDialog(`Batalkan pembayaran ${rupiah(p.amount)} tanggal ${tanggal(p.paid_at)}?`, { title: 'Batalkan pembayaran', ok: 'Batalkan pembayaran', cancel: 'Kembali', danger: true }))) return
     setError('')
     const { error } = await supabase.rpc('cancel_invoice_payment', { p_payment: p.id })
     if (error) return setError(errMsg(error))

@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { terbilang } from '../lib/terbilang'
-import { Loading } from '../components/ui'
-import { fetchInvoice } from './InvoiceEdit'
+import { Loading } from './ui'
+import { PrintPreview } from './Preview'
+import { fetchInvoice } from '../pages/InvoiceEdit'
 
 const rp2 = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // "SPK2616840" tetap, "2616840" menjadi "SPK 2616840"
 const spkLabel = (s) => (!s ? 'SPK' : /^spk/i.test(s.trim()) ? s.trim() : 'SPK ' + s.trim())
 const tglPanjang = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
 
-// Cetak invoice mengikuti tata letak invoice PT. 217 Autoworks Indonesia (A4).
-export default function InvoicePrint() {
-  const { id } = useParams()
+// Pratinjau & cetak invoice (pop-up) mengikuti tata letak invoice PT. 217 Autoworks Indonesia (A4).
+export default function InvoicePreview({ id, onClose }) {
   const [inv, setInv] = useState(null)
   const [branch, setBranch] = useState(null)
   const [signers, setSigners] = useState([])
@@ -33,9 +32,8 @@ export default function InvoicePrint() {
     })
   }, [id])
 
-  useEffect(() => { if (inv) document.title = (inv.number || 'Invoice').replace(/\//g, '-') }, [inv])
-
-  if (!inv || !branch) return <Loading />
+  const title = inv?.status === 'draf' ? 'Pratinjau invoice (draf)' : 'Pratinjau invoice'
+  if (!inv || !branch) return <PrintPreview title={title} onClose={onClose}><Loading /></PrintPreview>
   const signer = signers.find((s) => s.id === signerId) || inv.signer
   const company = branch.company_name || branch.name
   const lines = []
@@ -52,22 +50,19 @@ export default function InvoicePrint() {
   const toggle = (k) => setShow(show.includes(k) ? show.filter((x) => x !== k) : [...show, k])
 
   return (
-    <div className="print-page">
-      <div className="no-print print-toolbar">
-        <button className="btn btn-primary" onClick={() => window.print()}>Cetak / Simpan PDF</button>
+    <PrintPreview title={title} docTitle={inv.number || 'Invoice ' + (inv.plate_number || '')} onClose={onClose}
+      toolbar={<>
         <label className="row gap small">Penandatangan
           <select value={signerId} onChange={(e) => setSignerId(e.target.value)}>
             <option value="">—</option>
             {signers.map((s) => <option key={s.id} value={s.id}>{s.name}{s.title ? ' · ' + s.title : ''}</option>)}
           </select>
         </label>
-        <span className="small">Tampilkan:</span>
+        {defs.some((d) => inv.extra_fields?.[d.field_key]) && <span className="small">Tampilkan:</span>}
         {defs.filter((d) => inv.extra_fields?.[d.field_key]).map((d) => (
           <label key={d.id} className="check small"><input type="checkbox" checked={show.includes(d.field_key)} onChange={() => toggle(d.field_key)} /> {d.label}</label>
         ))}
-        <span className="muted small">Pilih "Save as PDF" di jendela cetak untuk menyimpan PDF.</span>
-      </div>
-
+      </>}>
       <div className="inv-doc">
         {inv.status === 'draf' && <div className="inv-watermark">DRAF</div>}
         {inv.status === 'batal' && <div className="inv-watermark">BATAL</div>}
@@ -149,6 +144,6 @@ export default function InvoicePrint() {
         </div>
         <p className="inv-foot"><i>{branch.invoice_footer || (branch.email ? `Note : Apabila sudah menerima invoice harap konfirmasi ke alamat email : ${branch.email}` : '')}</i></p>
       </div>
-    </div>
+    </PrintPreview>
   )
 }

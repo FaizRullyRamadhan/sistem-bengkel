@@ -1,8 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { isConfigured } from './lib/supabase'
 import { AuthProvider, useAuth } from './lib/auth'
 import { can } from './lib/roles'
-import { ToastProvider, Loading } from './components/ui'
+import { ToastProvider, DialogHost, Loading } from './components/ui'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import NoAccess from './pages/NoAccess'
@@ -18,7 +18,6 @@ import Parts from './pages/Parts'
 import Services from './pages/Services'
 import Estimates from './pages/Estimates'
 import EstimateEditor from './pages/EstimateEditor'
-import EstimatePrint from './pages/EstimatePrint'
 import Mechanics from './pages/Mechanics'
 import Settings from './pages/Settings'
 import Stock from './pages/Stock'
@@ -30,7 +29,6 @@ import PurchaseDetail from './pages/PurchaseDetail'
 import InvoiceSettings from './pages/InvoiceSettings'
 import Invoices from './pages/Invoices'
 import InvoiceEdit from './pages/InvoiceEdit'
-import InvoicePrint from './pages/InvoicePrint'
 import Reports from './pages/Reports'
 
 export default function App() {
@@ -39,6 +37,7 @@ export default function App() {
     <AuthProvider>
       <ToastProvider>
         <Gate />
+        <DialogHost />
       </ToastProvider>
     </AuthProvider>
   )
@@ -52,8 +51,9 @@ function Gate() {
   const guard = (perm, el) => (can(role, perm) ? el : <Navigate to="/" replace />)
   return (
     <Routes>
-      <Route path="/estimasi/:id/cetak" element={guard('viewEstimates', <EstimatePrint />)} />
-      <Route path="/invoice/:id/cetak" element={guard('viewInvoices', <InvoicePrint />)} />
+      {/* Alamat cetak lama: cetak sekarang lewat pratinjau pop-up di halaman dokumennya */}
+      <Route path="/estimasi/:id/cetak" element={<ToDoc base="estimasi" />} />
+      <Route path="/invoice/:id/cetak" element={<ToDoc base="invoice" />} />
       <Route element={<Layout />}>
         <Route index element={<Board />} />
         <Route path="work-order" element={<WorkOrders />} />
@@ -84,6 +84,11 @@ function Gate() {
       </Route>
     </Routes>
   )
+}
+
+function ToDoc({ base }) {
+  const { id } = useParams()
+  return <Navigate to={`/${base}/${id}`} replace />
 }
 
 function NotConfigured() {

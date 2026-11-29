@@ -1,4 +1,5 @@
 export const ROLE_LABEL = {
+  developer: 'Developer',
   pemilik: 'Pemilik',
   kepala_bengkel: 'Kepala Bengkel',
   admin: 'Admin',
@@ -6,9 +7,10 @@ export const ROLE_LABEL = {
   gudang: 'Gudang',
 }
 
-const P = 'pemilik', KB = 'kepala_bengkel', AD = 'admin', FI = 'finance', GU = 'gudang'
+const DEV = 'developer', P = 'pemilik', KB = 'kepala_bengkel', AD = 'admin', FI = 'finance', GU = 'gudang'
 
 // Sesuai matriks hak akses di PRD bagian 4. Aturan yang sama juga dijaga di database (RLS).
+// Developer punya semua akses Pemilik, ditambah satu-satunya yang boleh mengelola akun pengguna.
 const RULES = {
   viewCustomers:  [P, KB, AD, FI],
   editCustomers:  [P, KB, AD],
@@ -40,10 +42,13 @@ const RULES = {
   editWoServices: [P, KB, FI],
   editMechanics:  [P, KB],
   settings:       [P],
+  manageUsers:    [DEV],
 }
 
 export function can(role, action) {
-  return Boolean(role && RULES[action]?.includes(role))
+  const allowed = RULES[action]
+  if (!role || !allowed) return false
+  return allowed.includes(role) || (role === DEV && allowed.includes(P))
 }
 
 export const WO_STATUS = {

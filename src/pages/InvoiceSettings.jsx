@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
+import { can } from '../lib/roles'
+import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
 
 // Pengaturan yang dipakai invoice & pembayaran: rekening bank, penandatangan, kop invoice, kolom tambahan.
 export default function InvoiceSettings() {
   const { role } = useAuth()
   const [tab, setTab] = useState('kop')
-  const owner = role === 'pemilik'
+  const owner = can(role, 'settings')
   return (
     <div>
       <PageHead title="Pengaturan Invoice" sub="Kop, rekening bank, penandatangan, dan kolom tambahan invoice" />
@@ -178,7 +179,7 @@ function FieldDefs({ canEdit }) {
     setLabel(''); load()
   }
   async function remove(d) {
-    if (!window.confirm(`Hapus kolom "${d.label}"? Isian yang sudah ada di invoice lama tetap tersimpan.`)) return
+    if (!(await confirmDialog(`Hapus kolom "${d.label}"? Isian yang sudah ada di invoice lama tetap tersimpan.`, { title: 'Hapus kolom', ok: 'Hapus', danger: true }))) return
     const { error } = await supabase.from('invoice_field_defs').delete().eq('id', d.id)
     if (error) return setError(errMsg(error))
     load()

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, createSignupClient, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { ROLE_LABEL } from '../lib/roles'
-import { PageHead, Field, Modal, ErrorBox, Loading, NumberInput, useToast } from '../components/ui'
+import { ROLE_LABEL, can } from '../lib/roles'
+import { PageHead, Field, Modal, ErrorBox, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
 
 export default function Settings() {
   const [tab, setTab] = useState('users')
@@ -19,7 +19,8 @@ export default function Settings() {
 }
 
 function Users() {
-  const { user, reload } = useAuth()
+  const { user, role, reload } = useAuth()
+  const manage = can(role, 'manageUsers')
   const toast = useToast()
   const [rows, setRows] = useState(null)
   const [branches, setBranches] = useState([])
@@ -37,11 +38,13 @@ function Users() {
 
   async function update(p, patch) {
     setError('')
-    if (p.id === user.id && (patch.role && patch.role !== 'pemilik' || patch.is_active === false)) {
-      if (!window.confirm('Anda akan mengubah akses akun Anda sendiri dan bisa kehilangan akses Pengaturan. Lanjutkan?')) return
+    if (p.id === user.id && (('role' in patch && patch.role !== 'developer') || patch.is_active === false)) {
+      if (!(await confirmDialog('Anda akan mengubah akses akun Anda sendiri. Setelah ini Anda tidak bisa lagi mengelola akun pengguna. Lanjutkan?',
+        { title: 'Ubah akses akun sendiri', ok: 'Ya, ubah', danger: true }))) { load(); return }
     }
-    const { error } = await supabase.from('profiles').update(patch).eq('id', p.id)
+    const { data, error } = await supabase.from('profiles').update(patch).eq('id', p.id).select('id')
     if (error) return setError(errMsg(error))
+    if (!data?.length) { load(); return setError('Anda tidak punya akses untuk mengubah akun pengguna.') }
     toast('Pengguna diperbarui')
     load()
     if (p.id === user.id) reload()
@@ -51,8 +54,10 @@ function Users() {
   return (
     <div className="mt">
       <div className="section-head tight">
-        <p className="muted small">Mekanik tidak perlu akun. Datanya diatur di menu Mekanik.</p>
-        <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Pengguna</button>
+        <p className="muted small">
+          {manage ? 'Mekanik tidak perlu akun. Datanya diatur di menu Mekanik.' : 'Akun pengguna hanya bisa dibuat dan diubah oleh Developer. Hubungi Developer bila perlu akun baru atau perubahan akses.'}
+        </p>
+        {manage && <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Pengguna</button>}
       </div>
       <ErrorBox error={error} />
       <div className="table-wrap">
@@ -61,21 +66,33 @@ function Users() {
           <tbody>
             {rows.map((p) => (
               <tr key={p.id} className={p.is_active ? '' : 'inactive'}>
-                <td><EditableName p={p} onSave={(full_name) => update(p, { full_name })} /></td>
-                <td className="small">{p.email}</td>
-                <td>
-                  <select value={p.role || ''} onChange={(e) => update(p, { role: e.target.value || null })}>
-                    <option value="">— belum diberi akses —</option>
-                    {Object.entries(ROLE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <select value={p.branch_id || ''} onChange={(e) => update(p, { branch_id: e.target.value || null })}>
-                    <option value="">—</option>
-                    {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
-                </td>
-                <td><input type="checkbox" checked={p.is_active} onChange={(e) => update(p, { is_active: e.target.checked })} /></td>
+                {manage ? (
+                  <>
+                    <td><EditableName p={p} onSave={(full_name) => update(p, { full_name })} /></td>
+                    <td className="small">{p.email}</td>
+                    <td>
+                      <select value={p.role || ''} onChange={(e) => update(p, { role: e.target.value || null })}>
+                        <option value="">— belum diberi akses —</option>
+                        {Object.entries(ROLE_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                      </select>
+                    </td>
+                    <td>
+                      <select value={p.branch_id || ''} onChange={(e) => update(p, { branch_id: e.target.value || null })}>
+                        <option value="">—</option>
+                        {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      </select>
+                    </td>
+                    <td><input type="checkbox" checked={p.is_active} onChange={(e) => update(p, { is_active: e.target.checked })} /></td>
+                  </>
+                ) : (
+                  <>
+                    <td>{p.full_name || '–'}</td>
+                    <td className="small">{p.email}</td>
+                    <td>{ROLE_LABEL[p.role] || <span className="muted">belum diberi akses</span>}</td>
+                    <td>{branches.find((b) => b.id === p.branch_id)?.name || '–'}</td>
+                    <td>{p.is_active ? 'Ya' : 'Tidak'}</td>
+                  </>
+                )}
               </tr>
             ))}
           </tbody>
@@ -108,8 +125,9 @@ function AddUserModal({ branches, onClose, onSaved }) {
       if (error) throw error
       const uid = data.user?.id
       if (!uid || (data.user.identities && data.user.identities.length === 0)) throw new Error('Email ini sudah terdaftar.')
-      const { error: e2 } = await supabase.from('profiles').update({ role: f.role, branch_id: f.branch_id, full_name: f.name.trim() }).eq('id', uid)
+      const { data: upd, error: e2 } = await supabase.from('profiles').update({ role: f.role, branch_id: f.branch_id, full_name: f.name.trim() }).eq('id', uid).select('id')
       if (e2) throw e2
+      if (!upd?.length) throw new Error('Akun dibuat, tetapi peran belum bisa diatur. Hanya Developer yang boleh mengatur akun pengguna.')
       toast(data.session ? 'Akun dibuat. Pengguna bisa langsung login.' : 'Akun dibuat. Pengguna perlu konfirmasi email dulu sebelum login.')
       onSaved()
     } catch (err) { setError(errMsg(err)) }
