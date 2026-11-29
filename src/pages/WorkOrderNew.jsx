@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { toLocalInput, fromLocalInput } from '../lib/format'
 import { fetchMechanics, VEHICLE_SELECT } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, ErrorBox, NumberInput, useToast, confirmDialog } from '../components/ui'
@@ -15,6 +16,7 @@ export default function WorkOrderNew() {
   const [vehicle, setVehicle] = useState(null)
   const [ins, setIns] = useState(insuranceFrom(null))
   const [km, setKm] = useState('')
+  const [enteredAt, setEnteredAt] = useState(() => toLocalInput(new Date()))
   const [complaint, setComplaint] = useState('')
   const [mechIds, setMechIds] = useState([])
   const [mechanics, setMechanics] = useState([])
@@ -38,6 +40,7 @@ export default function WorkOrderNew() {
     const { data, error } = await supabase.from('work_orders').insert({
       branch_id: branch.id, vehicle_id: vehicle.id, customer_id: vehicle.customer_id,
       ...insurance, km_in: km === '' ? null : Number(km), complaint: complaint || null,
+      entered_at: fromLocalInput(enteredAt) || new Date().toISOString(),
     }).select('id').single()
     if (error) { setBusy(false); return setError(errMsg(error)) }
     if (mechIds.length) {
@@ -56,6 +59,9 @@ export default function WorkOrderNew() {
         {vehicle && <InsuranceFields value={ins} onChange={(x) => setIns({ ...ins, ...x })} ownerName={vehicle.customer?.name} />}
         <div className="grid-2">
           <Field label="Kilometer saat masuk"><NumberInput value={km} onChange={setKm} step={1} /></Field>
+          <Field label="Tanggal & jam masuk" required hint="Bisa diubah bila kendaraan masuk lebih awal (input susulan)">
+            <input type="datetime-local" value={enteredAt} onChange={(e) => setEnteredAt(e.target.value)} required />
+          </Field>
         </div>
         <Field label="Keluhan pelanggan"><textarea rows={3} value={complaint} onChange={(e) => setComplaint(e.target.value)} /></Field>
         <Field label="Mekanik (opsional)">

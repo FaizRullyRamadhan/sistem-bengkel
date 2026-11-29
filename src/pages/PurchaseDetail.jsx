@@ -14,7 +14,7 @@ export default function PurchaseDetail() {
   const toast = useToast()
   const [p, setP] = useState(null)
   const [batches, setBatches] = useState({})
-  const [paying, setPaying] = useState(false)
+  const [paying, setPaying] = useState(null) // true = bayar baru, objek = ubah pembayaran
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
 
@@ -50,6 +50,7 @@ export default function PurchaseDetail() {
       <p className="small"><Link to="/pembelian">← Pembelian</Link></p>
       <PageHead title={p.number} sub={`${p.supplier?.name} · ${tanggal(p.purchase_date)}${p.supplier_invoice_no ? ' · Nota ' + p.supplier_invoice_no : ''}`}>
         {canPay && <button className="btn btn-primary" onClick={() => setPaying(true)}>Bayar hutang</button>}
+        {!p.is_cancelled && can(role, 'editPurchases') && <Link className="btn" to={`/pembelian/${p.id}/ubah`}>Ubah pembelian</Link>}
         {!p.is_cancelled && can(role, 'editPurchases') && <button className="btn btn-danger-o" onClick={() => setCancelling(true)}>Batalkan pembelian</button>}
       </PageHead>
       <ErrorBox error={error} />
@@ -105,8 +106,10 @@ export default function PurchaseDetail() {
                       <td className="small">{x.bank ? bankLabel(x.bank) : '–'}</td>
                       <td>{x.notes}{x.is_cancelled && <span className="badge badge-st-batal">Dibatalkan</span>}</td>
                       <td className="r nowrap">{rupiah(x.amount)}</td>
-                      <td className="r">{!x.is_cancelled && !p.is_cancelled && can(role, 'payPurchases') &&
-                        <button className="btn btn-sm" onClick={() => cancelPayment(x)}>Batalkan</button>}</td>
+                      <td className="r nowrap">{!x.is_cancelled && !p.is_cancelled && can(role, 'payPurchases') && <>
+                        <button className="btn btn-sm" onClick={() => setPaying(x)}>Ubah</button>
+                        <button className="btn btn-sm" onClick={() => cancelPayment(x)}>Batalkan</button>
+                      </>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -116,16 +119,20 @@ export default function PurchaseDetail() {
         </>
       )}
 
-      {paying && <PayModal purchase={p} sisa={sisa} onClose={() => setPaying(false)} onSaved={() => { setPaying(false); load() }} />}
+      {paying && <PayModal purchase={p} sisa={sisa} payment={paying === true ? null : paying} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); load() }} />}
       {cancelling && <CancelModal purchase={p} onClose={() => setCancelling(false)} onSaved={() => { setCancelling(false); load() }} />}
     </div>
   )
 }
 
-function PayModal({ purchase, sisa, onClose, onSaved }) {
+// Bayar hutang, atau ubah pembayaran yang sudah dicatat (payment)
+function PayModal({ purchase, sisa, payment, onClose, onSaved }) {
   const toast = useToast()
   const [banks, setBanks] = useState([])
-  const [f, setF] = useState({ amount: sisa, method: 'transfer', bank: '', date: today(), notes: '' })
+  const max = payment ? sisa + Number(payment.amount) : sisa
+  const [f, setF] = useState(payment
+    ? { amount: Number(payment.amount), method: payment.method, bank: payment.bank_account_id || '', date: payment.paid_at, notes: payment.notes || '' }
+    : { amount: sisa, method: 'transfer', bank: '', date: today(), notes: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -140,24 +147,26 @@ function PayModal({ purchase, sisa, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('pay_purchase', {
-      p_purchase: purchase.id, p_amount: Number(f.amount), p_method: f.method,
-      p_bank: f.method === 'transfer' ? f.bank || null : null, p_date: f.date, p_notes: f.notes || null,
-    })
+    const args = { p_amount: Number(f.amount), p_method: f.method, p_bank: f.method === 'transfer' ? f.bank || null : null, p_date: f.date, p_notes: f.notes || null }
+    const { error } = payment
+      ? await supabase.rpc('update_purchase_payment', { p_payment: payment.id, ...args })
+      : await supabase.rpc('pay_purchase', { p_purchase: purchase.id, ...args })
     setBusy(false)
     if (error) return setError(errMsg(error))
-    toast('Pembayaran dicatat')
+    toast(payment ? 'Pembayaran diubah' : 'Pembayaran dicatat')
     onSaved()
   }
 
   return (
-    <Modal title={'Bayar hutang ' + purchase.number} onClose={onClose}
+    <Modal title={(payment ? 'Ubah pembayaran ' : 'Bayar hutang ') + purchase.number} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="pay-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
       <form id="pay-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <p>Sisa hutang ke {purchase.supplier?.name}: <b>{rupiah(sisa)}</b>. Boleh dibayar sebagian (cicilan).</p>
+        {payment
+          ? <p>Pembayaran ini paling banyak <b>{rupiah(max)}</b> (sisa hutang + jumlah pembayaran ini).</p>
+          : <p>Sisa hutang ke {purchase.supplier?.name}: <b>{rupiah(sisa)}</b>. Boleh dibayar sebagian (cicilan).</p>}
         <div className="grid-2">
-          <Field label="Jumlah bayar" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} min="1" max={sisa} required autoFocus /></Field>
+          <Field label="Jumlah bayar" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} min="1" max={max} required autoFocus /></Field>
           <Field label="Tanggal bayar" required><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
           <Field label="Cara bayar" required>
             <select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>

@@ -15,6 +15,7 @@ const RULES = {
   viewCustomers:  [P, KB, AD, FI],
   editCustomers:  [P, KB, AD],
   viewEstimates:  [P, KB, AD, FI, GU],
+  viewSellPrice:  [P, KB, AD, FI],   // harga di estimasi / work order & harga jual saat barang keluar (Gudang tidak)
   editEstimates:  [P, KB],
   editSpk:        [P, KB, AD],
   applyEstimate:  [P, KB],           // masukkan estimasi ke work order & pengerjaan tambahan

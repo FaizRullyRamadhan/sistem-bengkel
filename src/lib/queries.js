@@ -28,6 +28,18 @@ export async function searchVehicles(term, limit = 20) {
   return rows
 }
 
+// Kendaraan yang sudah Selesai dikerjakan (menunggu diambil) dan tidak punya pengerjaan lain yang masih jalan.
+// Kendaraan seperti ini tidak bisa dibuatkan estimasi baru sampai diambil (aturan yang sama dijaga di database).
+export async function finishedVehicleIds(ids) {
+  const list = [...new Set((ids || []).filter(Boolean))]
+  if (!list.length) return new Set()
+  const { data } = await supabase.from('work_orders').select('vehicle_id, status').in('vehicle_id', list)
+    .in('status', ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai'])
+  const done = new Set(), active = new Set()
+  for (const w of data || []) (w.status === 'selesai' ? done : active).add(w.vehicle_id)
+  return new Set([...done].filter((v) => !active.has(v)))
+}
+
 export async function fetchInsurers() {
   const { data } = await supabase.from('customers').select('id, name').eq('type', 'asuransi').order('name')
   return data || []

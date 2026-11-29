@@ -25,3 +25,13 @@ export function today() {
 export function likeTerm(s) {
   return '%' + String(s).trim().replace(/[%_,()*]/g, ' ') + '%'
 }
+// Nilai untuk <input type="datetime-local"> (jam lokal HP/PC) dan sebaliknya
+export function toLocalInput(d) {
+  if (!d) return ''
+  const x = new Date(d)
+  x.setMinutes(x.getMinutes() - x.getTimezoneOffset())
+  return x.toISOString().slice(0, 16)
+}
+export function fromLocalInput(s) {
+  return s ? new Date(s).toISOString() : null
+}

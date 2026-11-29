@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { rupiah, today } from '../lib/format'
+import { can } from '../lib/roles'
+import { num, rupiah, today } from '../lib/format'
 import { bankLabel } from '../lib/finance'
-import { PageHead, Field, ErrorBox, NumberInput, useToast } from '../components/ui'
-import { ItemSearch, CategoryTag } from '../components/StockModals'
+import { PageHead, Field, ErrorBox, Loading, NumberInput, useToast } from '../components/ui'
+import { ItemSearch, CategoryTag, UnitDatalist, saveItemUnit } from '../components/StockModals'
 import { SupplierModal } from './Suppliers'
 
 function addDays(date, n) {
@@ -14,10 +15,16 @@ function addDays(date, n) {
   return d.toISOString().slice(0, 10)
 }
 
+// Pembelian baru, atau ubah pembelian yang sudah ada (/pembelian/:id/ubah)
 export default function PurchaseNew() {
-  const { branch } = useAuth()
+  const { id } = useParams()
+  const isEdit = !!id
+  const { branch, role } = useAuth()
   const nav = useNavigate()
   const toast = useToast()
+  const [orig, setOrig] = useState(isEdit ? null : {})
+  const autoDue = useRef(!isEdit) // jatuh tempo dihitung ulang dari termin supplier
+  const seePay = !isEdit || can(role, 'viewPurchasePayments')
   const [suppliers, setSuppliers] = useState([])
   const [banks, setBanks] = useState([])
   const [h, setH] = useState({
@@ -30,15 +37,47 @@ export default function PurchaseNew() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  const loadSuppliers = () => supabase.from('suppliers').select('*').eq('is_active', true).order('name').then(({ data }) => setSuppliers(data || []))
+  const loadSuppliers = () => supabase.from('suppliers').select('*').order('name').then(({ data }) => setSuppliers(data || []))
   useEffect(() => {
     loadSuppliers()
     supabase.from('bank_accounts').select('*').eq('branch_id', branch.id).eq('is_active', true).order('sort_order').then(({ data }) => setBanks(data || []))
   }, [branch.id])
 
+  // Ubah: muat pembelian, barisnya, dan berapa yang sudah keluar dari batch tiap baris
+  useEffect(() => {
+    if (!isEdit) return
+    let alive = true
+    ;(async () => {
+      const { data: p, error } = await supabase.from('purchases')
+        .select('*, purchase_items(*, item:stock_items(id, code, name, category, unit, brand, min_stock))').eq('id', id).single()
+      if (!alive) return
+      if (error) { setError(errMsg(error)); setOrig({}); return }
+      const ids = p.purchase_items.map((i) => i.id)
+      const [{ data: b }, pays] = await Promise.all([
+        ids.length ? supabase.from('stock_batches').select('purchase_item_id, qty_in, qty_remaining').in('purchase_item_id', ids) : Promise.resolve({ data: [] }),
+        seePay ? supabase.from('purchase_payments').select('method, bank_account_id').eq('purchase_id', id).eq('is_cancelled', false).order('created_at').limit(1) : Promise.resolve({ data: [] }),
+      ])
+      if (!alive) return
+      const used = Object.fromEntries((b || []).map((x) => [x.purchase_item_id, Math.max(Number(x.qty_in) - Number(x.qty_remaining), 0)]))
+      const pay = pays.data?.[0]
+      setH({
+        supplier_id: p.supplier_id, purchase_date: p.purchase_date, supplier_invoice_no: p.supplier_invoice_no || '',
+        payment_term: p.payment_term, due_date: p.due_date || '', discount: Number(p.discount), tax: Number(p.tax), notes: p.notes || '',
+        pay_method: pay?.method || 'tunai', bank_account_id: pay?.bank_account_id || '',
+      })
+      setItems(p.purchase_items.map((i) => ({
+        key: i.id, id: i.id, item: i.item, unit: i.item?.unit || '', qty: Number(i.qty),
+        buy_price: Number(i.buy_price), sell_price: Number(i.sell_price), used: used[i.id] || 0,
+      })))
+      setOrig(p)
+    })()
+    return () => { alive = false }
+  }, [id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const supplier = suppliers.find((s) => s.id === h.supplier_id)
   // Jatuh tempo ikut termin supplier, selama belum diubah manual
   useEffect(() => {
+    if (!autoDue.current) return
     if (h.payment_term === 'tempo' && supplier) setH((x) => ({ ...x, due_date: addDays(x.purchase_date, supplier.payment_term_days) }))
   }, [h.supplier_id, h.payment_term, h.purchase_date]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -49,7 +88,7 @@ export default function PurchaseNew() {
       .order('received_at', { ascending: false }).limit(1)
     const last = data?.[0]
     setItems((xs) => [...xs, {
-      key: Math.random(), item: p, qty: 1,
+      key: Math.random(), item: p, unit: p.unit || '', qty: 1, used: 0,
       buy_price: last ? Number(last.buy_price) : '', sell_price: last ? Number(last.sell_price) : '',
     }])
     setAdding(null)
@@ -63,46 +102,62 @@ export default function PurchaseNew() {
     e.preventDefault()
     if (!items.length) return setError('Tambahkan minimal satu barang.')
     setBusy(true); setError('')
-    const { data, error } = await supabase.rpc('create_purchase', {
-      p_header: { ...h, discount: Number(h.discount) || 0, tax: Number(h.tax) || 0 },
-      p_items: items.map((x) => ({ item_id: x.item.id, qty: Number(x.qty), buy_price: Number(x.buy_price) || 0, sell_price: Number(x.sell_price) || 0 })),
-    })
+    // Satuan yang diubah di baris ikut disimpan ke data barang
+    const units = new Map()
+    for (const x of items) if ((x.unit || '').trim() && x.unit.trim() !== x.item.unit) units.set(x.item.id, x)
+    for (const x of units.values()) {
+      const err = await saveItemUnit(x.item, x.unit)
+      if (err) { setBusy(false); return setError(`${x.item.name}: ${err}`) }
+    }
+    const rows = items.map((x) => ({ id: x.id || null, item_id: x.item.id, qty: Number(x.qty), buy_price: Number(x.buy_price) || 0, sell_price: Number(x.sell_price) || 0 }))
+    const header = { ...h, discount: Number(h.discount) || 0, tax: Number(h.tax) || 0 }
+    if (isEdit && (!seePay || h.payment_term !== 'tunai')) { delete header.pay_method; delete header.bank_account_id }
+    const { data, error } = isEdit
+      ? await supabase.rpc('update_purchase', { p_id: id, p_header: header, p_items: rows })
+      : await supabase.rpc('create_purchase', { p_header: header, p_items: rows })
     setBusy(false)
     if (error) return setError(errMsg(error))
-    toast('Pembelian disimpan, stok bertambah')
-    nav('/pembelian/' + data, { replace: true })
+    toast(isEdit ? 'Pembelian diubah' : 'Pembelian disimpan, stok bertambah')
+    nav('/pembelian/' + (isEdit ? id : data), { replace: true })
   }
+
+  if (!orig) return <Loading />
+  const back = isEdit ? '/pembelian/' + id : '/pembelian'
+  const shownSuppliers = suppliers.filter((x) => x.is_active || x.id === h.supplier_id)
 
   return (
     <form onSubmit={save}>
-      <p className="small"><Link to="/pembelian">← Pembelian</Link></p>
-      <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Setiap baris menjadi batch stok baru di gudang." />
+      <p className="small"><Link to={back}>← {isEdit ? orig.number || 'Pembelian' : 'Pembelian'}</Link></p>
+      {isEdit
+        ? <PageHead title={'Ubah pembelian ' + (orig.number || '')} sub="Perubahan jumlah & harga ikut memperbarui batch stoknya. Barang yang sudah keluar tidak bisa dikurangi di bawah jumlah keluarnya." />
+        : <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Setiap baris menjadi batch stok baru di gudang." />}
       <ErrorBox error={error} />
+      {orig.is_cancelled && <div className="alert alert-error">Pembelian ini sudah dibatalkan, jadi tidak bisa diubah.</div>}
 
       <div className="card">
         <div className="grid-2">
           <Field label="Supplier" required>
             <div className="row gap">
-              <select className="grow" value={h.supplier_id} onChange={(e) => setH({ ...h, supplier_id: e.target.value })} required>
+              <select className="grow" value={h.supplier_id} onChange={(e) => { autoDue.current = true; setH({ ...h, supplier_id: e.target.value }) }} required>
                 <option value="">— pilih supplier —</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {shownSuppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
               <button type="button" className="btn" onClick={() => setNewSupplier(true)}>+ Baru</button>
             </div>
           </Field>
           <Field label="No. nota supplier"><input value={h.supplier_invoice_no} onChange={(e) => setH({ ...h, supplier_invoice_no: e.target.value })} /></Field>
-          <Field label="Tanggal pembelian" required><input type="date" value={h.purchase_date} onChange={(e) => setH({ ...h, purchase_date: e.target.value })} required /></Field>
-          <Field label="Pembayaran" required>
+          <Field label="Tanggal pembelian" required><input type="date" value={h.purchase_date} onChange={(e) => { autoDue.current = true; setH({ ...h, purchase_date: e.target.value }) }} required /></Field>
+          <Field label="Pembayaran" required hint={isEdit ? 'Tunai / tempo tidak bisa diubah. Jika salah, batalkan pembelian lalu catat ulang.' : null}>
             <div className="seg">
-              <button type="button" className={h.payment_term === 'tunai' ? 'on' : ''} onClick={() => setH({ ...h, payment_term: 'tunai' })}>Tunai (lunas)</button>
-              <button type="button" className={h.payment_term === 'tempo' ? 'on' : ''} onClick={() => setH({ ...h, payment_term: 'tempo' })}>Tempo (hutang)</button>
+              <button type="button" className={h.payment_term === 'tunai' ? 'on' : ''} disabled={isEdit} onClick={() => setH({ ...h, payment_term: 'tunai' })}>Tunai (lunas)</button>
+              <button type="button" className={h.payment_term === 'tempo' ? 'on' : ''} disabled={isEdit} onClick={() => setH({ ...h, payment_term: 'tempo' })}>Tempo (hutang)</button>
             </div>
           </Field>
           {h.payment_term === 'tempo' ? (
             <Field label="Jatuh tempo" required hint={supplier ? `Termin ${supplier.name}: ${supplier.payment_term_days} hari` : null}>
               <input type="date" value={h.due_date} min={h.purchase_date} onChange={(e) => setH({ ...h, due_date: e.target.value })} required />
             </Field>
-          ) : (
+          ) : seePay && (
             <>
               <Field label="Dibayar dengan">
                 <select value={h.pay_method} onChange={(e) => setH({ ...h, pay_method: e.target.value })}>
@@ -128,20 +183,24 @@ export default function PurchaseNew() {
         {items.length > 0 && (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Barang</th><th className="r">Jumlah</th><th className="r">Harga beli / satuan</th><th className="r">Harga jual / satuan</th><th className="r">Subtotal</th><th /></tr></thead>
+              <thead><tr><th>Barang</th><th>Satuan</th><th className="r">Jumlah</th><th className="r">Harga beli / satuan</th><th className="r">Harga jual / satuan</th><th className="r">Subtotal</th><th /></tr></thead>
               <tbody>
                 {items.map((x) => (
                   <tr key={x.key}>
-                    <td><CategoryTag category={x.item.category} /> <strong>{x.item.name}</strong><div className="muted small">{x.item.code} · {x.item.unit}</div></td>
-                    <td className="r"><NumberInput className="num-in" value={x.qty} onChange={(v) => upItem(x.key, { qty: v })} min="0.01" required aria-label="Jumlah" /></td>
+                    <td><CategoryTag category={x.item.category} /> <strong>{x.item.name}</strong><div className="muted small">{x.item.code}{x.used > 0 && <> · <span className="warn-text">sudah keluar {num(x.used)}</span></>}</div></td>
+                    <td><input className="unit-in" value={x.unit} onChange={(e) => upItem(x.key, { unit: e.target.value })} list="unit-options" placeholder="pcs" required aria-label="Satuan" /></td>
+                    <td className="r"><NumberInput className="num-in" value={x.qty} onChange={(v) => upItem(x.key, { qty: v })} min={x.used > 0 ? x.used : '0.01'} required aria-label="Jumlah" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, { buy_price: v })} required aria-label="Harga beli" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required aria-label="Harga jual" /></td>
                     <td className="r nowrap">{rupiah(Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)))}</td>
-                    <td className="r"><button type="button" className="btn-icon" onClick={() => setItems(items.filter((i) => i.key !== x.key))} aria-label="Hapus">✕</button></td>
+                    <td className="r">{x.used > 0
+                      ? <span className="muted small" title="Barang dari baris ini sudah keluar, jadi barisnya tidak bisa dihapus">–</span>
+                      : <button type="button" className="btn-icon" onClick={() => setItems(items.filter((i) => i.key !== x.key))} aria-label="Hapus">✕</button>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
+            <UnitDatalist />
           </div>
         )}
         {adding ? (
@@ -152,7 +211,7 @@ export default function PurchaseNew() {
         ) : (
           <button type="button" className="btn mt" onClick={() => setAdding(true)}>+ Tambah barang</button>
         )}
-        <p className="muted small">Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Harga terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
+        <p className="muted small">Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Satuan (pcs, set, liter, ...) berlaku untuk barang itu. Harga terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
       </div>
 
       <div className="card mt">
@@ -170,8 +229,8 @@ export default function PurchaseNew() {
       </div>
 
       <div className="action-bar">
-        <Link className="btn" to="/pembelian">Batal</Link>
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan pembelian'}</button>
+        <Link className="btn" to={back}>Batal</Link>
+        <button className="btn btn-primary" disabled={busy || orig.is_cancelled}>{busy ? 'Menyimpan…' : isEdit ? 'Simpan perubahan' : 'Simpan pembelian'}</button>
       </div>
 
       {newSupplier && <SupplierModal supplier={{}} onClose={() => setNewSupplier(false)}

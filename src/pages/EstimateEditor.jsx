@@ -4,7 +4,7 @@ import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, EST_STATUS } from '../lib/roles'
 import { rupiah, tanggal, num } from '../lib/format'
-import { VEHICLE_SELECT } from '../lib/queries'
+import { VEHICLE_SELECT, finishedVehicleIds } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
@@ -55,6 +55,10 @@ export default function EstimateEditor() {
         Object.assign(head, insuranceFrom(v))
         if (v) Object.assign(head, await openWorkOrderFor(v.id))
       }
+      if (head.vehicle && (await finishedVehicleIds([head.vehicle.id])).has(head.vehicle.id)) {
+        setError(`Kendaraan ${head.vehicle.plate_number} sudah selesai dikerjakan (menunggu diambil), jadi tidak bisa dibuatkan estimasi baru. Estimasi baru bisa dibuat setelah kendaraan diambil.`)
+        Object.assign(head, NO_LINK, { vehicle: null })
+      }
       setEst(head); setItems([]); setVersions([]); setDirty(false)
       return
     }
@@ -77,6 +81,7 @@ export default function EstimateEditor() {
 
   const editable = can(role, 'editEstimates') && est.status === 'draf' && est.is_latest
   const canStatus = can(role, 'editEstimates') && est.is_latest && est.id
+  const seePrice = can(role, 'viewSellPrice') // Gudang melihat isi estimasi tanpa harga
   const setHead = (patch) => { setEst({ ...est, ...patch }); setDirty(true) }
   const setItem = (idx, patch) => { setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it))); setDirty(true) }
   const removeItem = (idx) => { setItems(items.filter((_, i) => i !== idx)); setDirty(true) }
@@ -164,7 +169,7 @@ export default function EstimateEditor() {
     <div>
       <PageHead title={title} sub={est.id ? tanggal(est.estimate_date) : null}>
         {est.id && <StatusBadge status={est.status} labels={EST_STATUS} />}
-        {est.id && <button className="btn" onClick={openPreview} disabled={busy}>Cetak / PDF</button>}
+        {est.id && seePrice && <button className="btn" onClick={openPreview} disabled={busy}>Cetak / PDF</button>}
       </PageHead>
       <ErrorBox error={error} />
       {!est.is_latest && (
@@ -179,7 +184,7 @@ export default function EstimateEditor() {
               <VehiclePicker value={est.vehicle} onChange={async (v) => {
                 const link = v ? await openWorkOrderFor(v.id) : NO_LINK
                 setHead({ vehicle: v, km: v?.last_km ?? est.km, ...insuranceFrom(v), ...link })
-              }} allowCreate={can(role, 'editCustomers')} />
+              }} allowCreate={can(role, 'editCustomers')} hideFinished />
             ) : (
               <div className="picked">
                 <div>
@@ -223,9 +228,9 @@ export default function EstimateEditor() {
         )}
       </div>
 
-      <div className="items">
+      <div className={'items' + (seePrice ? '' : ' no-price')}>
         <div className="item-head">
-          <span>Keterangan</span><span className="r">Qty</span><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span><span />
+          <span>Keterangan</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
         </div>
         {!items.length && <div className="empty">Belum ada baris. {editable && 'Tambah sparepart atau jasa.'}</div>}
         {items.map((it, idx) => (
@@ -244,13 +249,15 @@ export default function EstimateEditor() {
             <label className="item-num"><span className="m-label">Qty</span>
               {editable ? <NumberInput value={it.qty} onChange={(x) => setItem(idx, { qty: x })} /> : <span>{num(it.qty)} {it.unit}</span>}
             </label>
-            <label className="item-num"><span className="m-label">Harga</span>
-              {editable ? <NumberInput value={it.unit_price} onChange={(x) => setItem(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
-            </label>
-            <label className="item-num"><span className="m-label">Disc %</span>
-              {editable ? <NumberInput value={it.discount_percent} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} /> : <span>{num(it.discount_percent)}</span>}
-            </label>
-            <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>
+            {seePrice && <>
+              <label className="item-num"><span className="m-label">Harga</span>
+                {editable ? <NumberInput value={it.unit_price} onChange={(x) => setItem(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
+              </label>
+              <label className="item-num"><span className="m-label">Disc %</span>
+                {editable ? <NumberInput value={it.discount_percent} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} /> : <span>{num(it.discount_percent)}</span>}
+              </label>
+              <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>
+            </>}
             <div className="item-act">
               {editable && <>
                 <button className="btn-icon" onClick={() => move(idx, -1)} aria-label="Naik">↑</button>
@@ -260,14 +267,14 @@ export default function EstimateEditor() {
             </div>
           </div>
         ))}
-        <div className="totals">
+        {seePrice && <div className="totals">
           <div><span>Subtotal</span><span>{rupiah(subtotal)}</span></div>
           <div><span>Diskon total (Rp)</span>
             {editable ? <NumberInput value={est.discount_total} onChange={(x) => setHead({ discount_total: x || 0 })} step={1000} className="r" /> : <span>{rupiah(est.discount_total)}</span>}
           </div>
           <div className="grand"><span>Total</span><span>{rupiah(total)}</span></div>
           <div className="muted small">Harga belum termasuk PPN.</div>
-        </div>
+        </div>}
       </div>
       </div>
 
@@ -293,7 +300,7 @@ export default function EstimateEditor() {
             {versions.map((v) => (
               <Link key={v.id} to={`/estimasi/${v.id}`} className={'version' + (v.id === est.id ? ' current' : '')}>
                 <strong>{v.revision === 0 ? 'Asli' : 'Revisi ' + v.revision}</strong>
-                <span>{rupiah(v.total)}</span>
+                {seePrice && <span>{rupiah(v.total)}</span>}
                 <StatusBadge status={v.status} labels={EST_STATUS} />
               </Link>
             ))}
@@ -321,7 +328,7 @@ const NO_LINK = { work_order: null, work_order_id: null, is_additional: false, p
 // - semua work order sudah punya estimasi -> pengerjaan tambahan (unit baru)
 async function openWorkOrderFor(vehicleId) {
   const { data } = await supabase.from('work_orders').select('id, number, is_additional, estimates!estimates_work_order_id_fkey(id)')
-    .eq('vehicle_id', vehicleId).in('status', ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai'])
+    .eq('vehicle_id', vehicleId).in('status', ['antri', 'dikerjakan', 'menunggu_sparepart'])
     .order('entered_at', { ascending: false })
   const open = data || []
   const empty = open.find((w) => !w.estimates?.length)

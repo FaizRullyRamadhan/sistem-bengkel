@@ -11,7 +11,7 @@ export function InvoicePayments({ inv, onChanged }) {
   const { role } = useAuth()
   const toast = useToast()
   const [rows, setRows] = useState(null)
-  const [paying, setPaying] = useState(false)
+  const [paying, setPaying] = useState(null) // true = bayar baru, objek = ubah pembayaran
   const [error, setError] = useState('')
   const load = useCallback(async () => {
     const { data } = await supabase.from('invoice_payments').select('*, bank:bank_accounts(*)').eq('invoice_id', inv.id).order('paid_at').order('created_at')
@@ -60,22 +60,29 @@ export function InvoicePayments({ inv, onChanged }) {
                   <td className="small">{p.bank ? bankLabel(p.bank) : '–'}</td>
                   <td className="small">{[p.reference, p.notes].filter(Boolean).join(' · ')}{p.is_cancelled && <> <span className="badge badge-st-batal">Dibatalkan</span></>}</td>
                   <td className="r nowrap">{rupiah(p.amount)}</td>
-                  <td className="r">{!p.is_cancelled && canPay && <button className="btn btn-sm" onClick={() => cancel(p)}>Batalkan</button>}</td>
+                  <td className="r nowrap">{!p.is_cancelled && canPay && <>
+                    {inv.status === 'terbit' && <button className="btn btn-sm" onClick={() => setPaying(p)}>Ubah</button>}
+                    <button className="btn btn-sm" onClick={() => cancel(p)}>Batalkan</button>
+                  </>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {paying && <PayInvoiceModal inv={inv} sisa={sisa} onClose={() => setPaying(false)} onSaved={() => { setPaying(false); onChanged() }} />}
+      {paying && <PayInvoiceModal inv={inv} sisa={sisa} payment={paying === true ? null : paying} onClose={() => setPaying(null)} onSaved={() => { setPaying(null); onChanged() }} />}
     </div>
   )
 }
 
-function PayInvoiceModal({ inv, sisa, onClose, onSaved }) {
+// Catat pembayaran baru, atau ubah pembayaran yang sudah dicatat (payment)
+function PayInvoiceModal({ inv, sisa, payment, onClose, onSaved }) {
   const toast = useToast()
   const [banks, setBanks] = useState([])
-  const [f, setF] = useState({ amount: sisa, method: 'transfer', bank: inv.bank_account_id || '', date: today(), reference: '', notes: '' })
+  const max = payment ? sisa + Number(payment.amount) : sisa
+  const [f, setF] = useState(payment
+    ? { amount: Number(payment.amount), method: payment.method, bank: payment.bank_account_id || '', date: payment.paid_at, reference: payment.reference || '', notes: payment.notes || '' }
+    : { amount: sisa, method: 'transfer', bank: inv.bank_account_id || '', date: today(), reference: '', notes: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -89,24 +96,29 @@ function PayInvoiceModal({ inv, sisa, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('pay_invoice', {
-      p_invoice: inv.id, p_amount: Number(f.amount), p_method: f.method, p_bank: f.method === 'transfer' ? f.bank || null : null,
+    const args = {
+      p_amount: Number(f.amount), p_method: f.method, p_bank: f.method === 'transfer' ? f.bank || null : null,
       p_date: f.date, p_reference: f.reference || null, p_notes: f.notes || null,
-    })
+    }
+    const { error } = payment
+      ? await supabase.rpc('update_invoice_payment', { p_payment: payment.id, ...args })
+      : await supabase.rpc('pay_invoice', { p_invoice: inv.id, ...args })
     setBusy(false)
     if (error) return setError(errMsg(error))
-    toast(Number(f.amount) >= sisa ? 'Lunas' : 'Pembayaran dicatat')
+    toast(payment ? 'Pembayaran diubah' : Number(f.amount) >= sisa ? 'Lunas' : 'Pembayaran dicatat')
     onSaved()
   }
 
   return (
-    <Modal title="Catat pembayaran" onClose={onClose}
+    <Modal title={payment ? 'Ubah pembayaran' : 'Catat pembayaran'} onClose={onClose}
       footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="pay-inv-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
       <form id="pay-inv-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <p>Sisa tagihan <b>{rupiah(sisa)}</b> dari {inv.bill_to_name}. Boleh dibayar sebagian (cicilan).</p>
+        {payment
+          ? <p>Pembayaran ini paling banyak <b>{rupiah(max)}</b> (sisa tagihan + jumlah pembayaran ini).</p>
+          : <p>Sisa tagihan <b>{rupiah(sisa)}</b> dari {inv.bill_to_name}. Boleh dibayar sebagian (cicilan).</p>}
         <div className="grid-2">
-          <Field label="Jumlah" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} min="1" max={sisa} required autoFocus /></Field>
+          <Field label="Jumlah" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} min="1" max={max} required autoFocus /></Field>
           <Field label="Tanggal bayar" required><input type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required /></Field>
           <Field label="Cara bayar" required>
             <select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
