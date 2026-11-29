@@ -274,6 +274,7 @@ button.stat { cursor: pointer; }
 .item-head, .item-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px 80px 130px 96px; gap: 8px; align-items: center; padding: 8px 12px; }
 .item-head { background: var(--surface-2); font-size: .78rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
 .item-row { border-bottom: 1px solid var(--line); }
+.no-price .item-head, .no-price .item-row { grid-template-columns: minmax(0, 1fr) 120px 96px; }
 .item-desc { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
 .item-desc input { flex: 1; min-width: 160px; }
 .item-sub { width: 100%; padding-left: 2px; }
@@ -295,6 +296,7 @@ button.stat { cursor: pointer; }
   .item-num input { text-align: left; }
   .item-total { grid-column: 1 / 3; }
   .item-act { grid-column: 3; }
+  .no-price .item-row { grid-template-columns: 1fr 1fr 1fr; }
   .m-label { display: block; font-size: .75rem; color: var(--muted); font-weight: 600; }
   .totals { max-width: none; }
 }
@@ -492,3 +494,9 @@ a.stat { text-decoration: none; }
   body.has-preview .doc-table.rep thead { display: table-header-group; }
   body.has-preview .doc-table.rep tr { break-inside: avoid; }
 }
+
+/* Barang + satuan berdampingan (barang masuk) */
+.item-unit-row { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 0 14px; align-items: start; }
+@media (max-width: 640px) { .item-unit-row { grid-template-columns: minmax(0, 1fr) 96px; gap: 0 10px; } }
+.table input.unit-in { width: 84px; min-width: 84px; }
+.table input.num-in { min-width: 96px; }

@@ -1,17 +1,29 @@
 import { useEffect, useState } from 'react'
-import { searchVehicles } from '../lib/queries'
+import { searchVehicles, finishedVehicleIds } from '../lib/queries'
 import { QuickVehicleModal } from './VehicleForm'
 
-export default function VehiclePicker({ value, onChange, allowCreate = true }) {
+// hideFinished: sembunyikan kendaraan yang sudah Selesai (menunggu diambil), mis. untuk estimasi baru.
+export default function VehiclePicker({ value, onChange, allowCreate = true, hideFinished = false }) {
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState([])
   const [adding, setAdding] = useState(false)
+  const [hidden, setHidden] = useState(0)
 
   useEffect(() => {
     if (value) return
-    const h = setTimeout(() => searchVehicles(term, 12).then(setRows).catch(() => setRows([])), 250)
+    const h = setTimeout(async () => {
+      try {
+        let rows = await searchVehicles(term, hideFinished ? 20 : 12)
+        if (hideFinished) {
+          const done = await finishedVehicleIds(rows.map((v) => v.id))
+          setHidden(rows.filter((v) => done.has(v.id)).length)
+          rows = rows.filter((v) => !done.has(v.id)).slice(0, 12)
+        }
+        setRows(rows)
+      } catch { setRows([]) }
+    }, 250)
     return () => clearTimeout(h)
-  }, [term, value])
+  }, [term, value, hideFinished])
 
   if (value) {
     return (
@@ -41,6 +53,7 @@ export default function VehiclePicker({ value, onChange, allowCreate = true }) {
           </li>
         ))}
         {!rows.length && <li className="muted small pad">Tidak ada hasil. {allowCreate && 'Klik "+ Baru" untuk menambah kendaraan.'}</li>}
+        {hidden > 0 && <li className="muted small pad">Kendaraan yang sudah selesai (menunggu diambil) tidak ditampilkan ({hidden}).</li>}
       </ul>
       {adding && <QuickVehicleModal onClose={() => setAdding(false)} onSaved={(v) => { setAdding(false); onChange(v) }} />}
     </div>

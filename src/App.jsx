@@ -74,6 +74,7 @@ function Gate() {
         <Route path="pembelian" element={guard('viewPurchases', <Purchases />)} />
         <Route path="pembelian/baru" element={guard('editPurchases', <PurchaseNew />)} />
         <Route path="pembelian/:id" element={guard('viewPurchases', <PurchaseDetail />)} />
+        <Route path="pembelian/:id/ubah" element={guard('editPurchases', <PurchaseNew />)} />
         <Route path="pengaturan-invoice" element={guard('invoiceSettings', <InvoiceSettings />)} />
         <Route path="invoice" element={guard('viewInvoices', <Invoices />)} />
         <Route path="invoice/:id" element={guard('viewInvoices', <InvoiceEdit />)} />

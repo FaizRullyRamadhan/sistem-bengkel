@@ -329,3 +329,32 @@ function useFormValidation(push) {
     }
   }, [push])
 }
+
+// Ubah beberapa isian teks sederhana (mis. nama & no. HP mekanik).
+// onSubmit(values) mengembalikan pesan error, atau kosong bila berhasil.
+export function QuickEditModal({ title, fields, initial, onSubmit, onClose }) {
+  const [f, setF] = useState(() => Object.fromEntries(fields.map((x) => [x.key, initial?.[x.key] ?? ''])))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const err = await onSubmit(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v])))
+    setBusy(false)
+    if (err) setError(err)
+  }
+  return (
+    <Modal title={title} onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="quick-edit-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
+      <form id="quick-edit-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        {fields.map((x, i) => (
+          <Field key={x.key} label={x.label} required={x.required} hint={x.hint}>
+            <input type={x.type || 'text'} value={f[x.key]} onChange={(e) => setF({ ...f, [x.key]: e.target.value })}
+              required={x.required} placeholder={x.placeholder} autoFocus={i === 0} />
+          </Field>
+        ))}
+      </form>
+    </Modal>
+  )
+}

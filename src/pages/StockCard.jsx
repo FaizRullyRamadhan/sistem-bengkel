@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { num, rupiah, tanggal, tanggalJam } from '../lib/format'
 import { PageHead, Empty, Loading, useToast } from '../components/ui'
-import { MOVE_LABEL, CATEGORY, ItemModal, StockInModal, StockOutModal, BatchPriceModal, canCancelMove, cancelStockOut } from '../components/StockModals'
+import { MOVE_LABEL, CATEGORY, ItemModal, StockInModal, StockOutModal, StockInEditModal, StockOutEditModal, BatchPriceModal, canCancelMove, canEditStockIn, cancelStockOut } from '../components/StockModals'
 
 const SOURCE_LABEL = { pembelian: 'Pembelian', retur: 'Retur', saldo_awal: 'Stok awal', penyesuaian: 'Penyesuaian', transfer: 'Transfer' }
 
@@ -18,7 +18,8 @@ export default function StockCard() {
   const [batches, setBatches] = useState(null)
   const [moves, setMoves] = useState([])
   const [showEmpty, setShowEmpty] = useState(false)
-  const [modal, setModal] = useState(null) // {type:'in'|'out'|'price'|'edit', batch?}
+  const [modal, setModal] = useState(null) // {type:'in'|'out'|'price'|'edit'|'edit-in'|'edit-out', batch?, move?}
+  const nav = useNavigate()
 
   const canBuy = can(role, 'viewBuyPrice')
 
@@ -44,6 +45,8 @@ export default function StockCard() {
   const move = can(role, 'moveStock')       // barang masuk / keluar / batalkan
   const editBuy = can(role, 'editBuyPrice') // ubah harga beli (modal) batch
   const priceBtn = edit || editBuy
+  const seeSell = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual barang keluar
+  const editPurchase = can(role, 'editPurchases')
   const batchActions = priceBtn || move
   const total = batches.reduce((s, b) => s + Number(b.qty_remaining), 0)
   const value = batches.reduce((s, b) => s + Number(b.qty_remaining) * Number(b.buy_price), 0)
@@ -110,7 +113,7 @@ export default function StockCard() {
       {!rows.length ? <Empty>Belum ada riwayat.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Waktu</th><th>Jenis</th><th>Batch</th><th>Keterangan</th><th className="r">Masuk</th><th className="r">Keluar</th><th className="r">Saldo</th>{move && <th />}</tr></thead>
+            <thead><tr><th>Waktu</th><th>Jenis</th><th>Batch</th><th>Keterangan</th><th className="r">Masuk</th><th className="r">Keluar</th><th className="r">Saldo</th>{(move || editPurchase) && <th />}</tr></thead>
             <tbody>
               {rows.map((m) => (
                 <tr key={m.id} className={m.cancelled_at ? 'inactive' : ''}>
@@ -120,12 +123,22 @@ export default function StockCard() {
                   <td>
                     {m.work_order_id ? <Link to={'/work-order/' + m.work_order_id}>{m.notes || 'Work order'}</Link> : (m.notes || '')}
                     {m.cancelled_at && <> <span className="badge badge-st-batal">Dibatalkan</span></>}
-                    {m.movement_type === 'keluar_work_order' && m.unit_sell_price !== null && <div className="small muted">Harga jual {rupiah(m.unit_sell_price)} / {item.unit}</div>}
+                    {seeSell && m.movement_type === 'keluar_work_order' && m.unit_sell_price !== null && <div className="small muted">Harga jual {rupiah(m.unit_sell_price)} / {item.unit}</div>}
                   </td>
                   <td className="r">{Number(m.qty) > 0 ? num(m.qty) : ''}</td>
                   <td className="r">{Number(m.qty) < 0 ? num(-m.qty) : ''}</td>
                   <td className="r"><b>{num(m.saldo)}</b></td>
-                  {move && <td className="r">{canCancelMove(m) && <button className="btn btn-sm" onClick={() => cancel(m)}>Batalkan</button>}</td>}
+                  {(move || editPurchase) && (
+                    <td className="r nowrap">
+                      {move && canCancelMove(m) && <>
+                        <button className="btn btn-sm" onClick={() => setModal({ type: 'edit-out', move: m })}>Ubah</button>
+                        <button className="btn btn-sm" onClick={() => cancel(m)}>Batalkan</button>
+                      </>}
+                      {move && canEditStockIn(m) && <button className="btn btn-sm" onClick={() => setModal({ type: 'edit-in', move: m })}>Ubah</button>}
+                      {editPurchase && m.movement_type === 'masuk_pembelian' && m.ref_table === 'purchases' && m.ref_id &&
+                        <button className="btn btn-sm" onClick={() => nav('/pembelian/' + m.ref_id + '/ubah')} title="Ubah lewat pembelian">Ubah</button>}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -136,6 +149,8 @@ export default function StockCard() {
       {modal?.type === 'edit' && <ItemModal item={item} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.type === 'in' && <StockInModal item={item} branchId={branch.id} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.type === 'out' && <StockOutModal item={item} batch={modal.batch} branchId={branch.id} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.type === 'edit-in' && <StockInEditModal moveId={modal.move.id} onClose={() => setModal(null)} onSaved={done} />}
+      {modal?.type === 'edit-out' && <StockOutEditModal moveId={modal.move.id} branchId={branch.id} onClose={() => setModal(null)} onSaved={done} />}
       {modal?.type === 'price' && <BatchPriceModal batch={modal.batch} unit={item.unit} canBuy={editBuy} canSell={edit} onClose={() => setModal(null)} onSaved={done} />}
     </div>
   )

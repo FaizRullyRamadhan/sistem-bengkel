@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
+import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast, confirmDialog, QuickEditModal } from '../components/ui'
 
 // Pengaturan yang dipakai invoice & pembayaran: rekening bank, penandatangan, kop invoice, kolom tambahan.
 export default function InvoiceSettings() {
@@ -108,6 +108,7 @@ function Signers() {
   const [rows, setRows] = useState(null)
   const [f, setF] = useState({ name: '', title: '' })
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
   const load = useCallback(async () => {
     const { data } = await supabase.from('invoice_signers').select('*').eq('branch_id', branch.id)
       .order('is_active', { ascending: false }).order('sort_order').order('created_at')
@@ -150,11 +151,21 @@ function Signers() {
           {rows.map((s) => (
             <div key={s.id} className={'list-row' + (s.is_active ? '' : ' inactive')}>
               <div className="grow"><strong>{s.name}</strong> {s.is_default && <span className="badge badge-spk">Utama</span>}<div className="muted small">{s.title}</div></div>
+              <button className="btn btn-sm" onClick={() => setEditing(s)}>Ubah</button>
               {!s.is_default && s.is_active && <button className="btn btn-sm" onClick={() => patch(s, { is_default: true })}>Jadikan utama</button>}
               <button className="btn btn-sm" onClick={() => patch(s, { is_active: !s.is_active, ...(s.is_active ? { is_default: false } : {}) })}>{s.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
             </div>
           ))}
         </div>
+      )}
+      {editing && (
+        <QuickEditModal title="Ubah penandatangan" initial={editing} onClose={() => setEditing(null)}
+          fields={[{ key: 'name', label: 'Nama', required: true }, { key: 'title', label: 'Jabatan', placeholder: 'mis. Direktur' }]}
+          onSubmit={async (v) => {
+            const { error } = await supabase.from('invoice_signers').update({ name: v.name, title: v.title || null }).eq('id', editing.id)
+            if (error) return errMsg(error)
+            setEditing(null); toast('Penandatangan disimpan'); load()
+          }} />
       )}
     </div>
   )
@@ -165,6 +176,7 @@ function FieldDefs({ canEdit }) {
   const [rows, setRows] = useState(null)
   const [label, setLabel] = useState('')
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
   const load = useCallback(async () => {
     const { data } = await supabase.from('invoice_field_defs').select('*').eq('branch_id', branch.id).order('sort_order')
     setRows(data || [])
@@ -200,10 +212,21 @@ function FieldDefs({ canEdit }) {
         {rows.map((d) => (
           <div key={d.id} className="list-row">
             <strong className="grow">{d.label}</strong>
-            {builtin.includes(d.field_key) ? <span className="muted small">otomatis</span> : canEdit && <button className="btn btn-sm" onClick={() => remove(d)}>Hapus</button>}
+            {builtin.includes(d.field_key) && <span className="muted small">otomatis</span>}
+            {canEdit && <button className="btn btn-sm" onClick={() => setEditing(d)}>Ubah nama</button>}
+            {!builtin.includes(d.field_key) && canEdit && <button className="btn btn-sm" onClick={() => remove(d)}>Hapus</button>}
           </div>
         ))}
       </div>
+      {editing && (
+        <QuickEditModal title="Ubah nama kolom" initial={editing} onClose={() => setEditing(null)}
+          fields={[{ key: 'label', label: 'Nama kolom', required: true, hint: 'Nama yang tampil di invoice. Isian di invoice lama tetap tersimpan.' }]}
+          onSubmit={async (v) => {
+            const { error } = await supabase.from('invoice_field_defs').update({ label: v.label }).eq('id', editing.id)
+            if (error) return errMsg(error)
+            setEditing(null); load()
+          }} />
+      )}
     </div>
   )
 }

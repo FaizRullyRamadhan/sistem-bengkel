@@ -26,10 +26,13 @@ export default function VehicleDetail() {
   useEffect(() => { load() }, [load])
 
   if (!v) return <Loading />
+  // Selesai dikerjakan (menunggu diambil) dan tidak ada pengerjaan lain yang masih jalan -> belum bisa estimasi baru
+  const finished = wos.some((w) => w.status === 'selesai') && !wos.some((w) => ['antri', 'dikerjakan', 'menunggu_sparepart'].includes(w.status))
+  const seePrice = can(role, 'viewSellPrice')
   return (
     <div>
       <PageHead title={<span className="plate plate-lg">{v.plate_number}</span>} sub={[v.brand, v.model, v.year].filter(Boolean).join(' ')}>
-        {can(role, 'editEstimates') && <Link className="btn" to={`/estimasi/baru?vehicle=${v.id}`}>+ Estimasi</Link>}
+        {can(role, 'editEstimates') && !finished && <Link className="btn" to={`/estimasi/baru?vehicle=${v.id}`}>+ Estimasi</Link>}
         {can(role, 'createWorkOrders') && <Link className="btn btn-primary" to={`/work-order/baru?vehicle=${v.id}`}>Kendaraan masuk</Link>}
         {can(role, 'editCustomers') && <button className="btn" onClick={() => setEditing(true)}>Ubah</button>}
       </PageHead>
@@ -65,7 +68,7 @@ export default function VehicleDetail() {
           {ests.map((e) => (
             <Link key={e.id} to={`/estimasi/${e.id}`} className="list-row">
               <div className="grow"><strong>{e.number}</strong>{e.revision > 0 && <span className="muted"> Rev {e.revision}</span>} <span className="muted small">{tanggal(e.estimate_date)}</span></div>
-              <span>{rupiah(e.total)}</span> <StatusBadge status={e.status} labels={EST_STATUS} />
+              {seePrice && <span>{rupiah(e.total)}</span>} <StatusBadge status={e.status} labels={EST_STATUS} />
             </Link>
           ))}
         </div>

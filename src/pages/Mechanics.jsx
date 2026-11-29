@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { PageHead, Empty, Loading, ErrorBox } from '../components/ui'
+import { PageHead, Empty, Loading, ErrorBox, QuickEditModal, useToast } from '../components/ui'
 
 export default function Mechanics() {
   const { branch } = useAuth()
@@ -9,6 +9,8 @@ export default function Mechanics() {
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
+  const toast = useToast()
   const load = useCallback(async () => {
     const { data } = await supabase.from('mechanics').select('*').eq('branch_id', branch.id).order('is_active', { ascending: false }).order('name')
     setRows(data || [])
@@ -43,10 +45,20 @@ export default function Mechanics() {
             <div key={m.id} className={'list-row' + (m.is_active ? '' : ' inactive')}>
               <strong className="grow">{m.name}</strong>
               <span className="muted">{m.phone}</span>
+              <button className="btn btn-sm" onClick={() => setEditing(m)}>Ubah</button>
               <button className="btn btn-sm" onClick={() => toggle(m)}>{m.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>
             </div>
           ))}
         </div>
+      )}
+      {editing && (
+        <QuickEditModal title="Ubah mekanik" initial={editing} onClose={() => setEditing(null)}
+          fields={[{ key: 'name', label: 'Nama mekanik', required: true }, { key: 'phone', label: 'No. HP', type: 'tel', placeholder: 'Opsional' }]}
+          onSubmit={async (v) => {
+            const { error } = await supabase.from('mechanics').update({ name: v.name, phone: v.phone || null }).eq('id', editing.id)
+            if (error) return errMsg(error)
+            setEditing(null); toast('Mekanik disimpan'); load()
+          }} />
       )}
     </div>
   )

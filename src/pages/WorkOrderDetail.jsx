@@ -3,14 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, NEEDS_SPK, EST_STATUS } from '../lib/roles'
-import { num, rupiah, tanggal, tanggalJam, today } from '../lib/format'
+import { num, rupiah, tanggal, tanggalJam, today, toLocalInput, fromLocalInput } from '../lib/format'
 import { fetchMechanics } from '../lib/queries'
 import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast, confirmDialog } from '../components/ui'
 import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { JasaModal, JASA_SELECT, deleteJasa } from '../components/JasaModals'
-import { StockOutModal, CategoryTag, cancelStockOut } from '../components/StockModals'
+import { StockOutModal, StockOutEditModal, CategoryTag, cancelStockOut } from '../components/StockModals'
 import { PayBadge } from '../lib/finance'
 
 const FLOW = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
@@ -24,6 +24,7 @@ export default function WorkOrderDetail() {
   const [error, setError] = useState('')
   const [spkOpen, setSpkOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
+  const [datesOpen, setDatesOpen] = useState(false) // true = ubah tanggal, 'diambil' = tandai diambil + tanggal keluar
   const [busy, setBusy] = useState(false)
   const [related, setRelated] = useState({ parent: null, children: [] })
   const [invoices, setInvoices] = useState([])
@@ -55,6 +56,7 @@ export default function WorkOrderDetail() {
   if (!w) return error ? <ErrorBox error={error} /> : <Loading />
 
   const editWo = can(role, 'editWorkOrders')
+  const seePrice = can(role, 'viewSellPrice') // Gudang melihat isi pekerjaan tanpa harga
   const editSpk = can(role, 'editSpk')
   const mechIds = (w.work_order_mechanics || []).map((m) => m.mechanic?.id).filter(Boolean)
   const items = (w.work_order_items || []).sort((a, b) => a.sort_order - b.sort_order)
@@ -85,6 +87,8 @@ export default function WorkOrderDetail() {
       return
     }
     if (status === 'batal' && !(await confirmDialog('Batalkan work order ini?', { title: 'Batalkan work order', ok: 'Batalkan work order', cancel: 'Kembali', danger: true }))) return
+    // Diambil: tanggal & jam keluar bisa diatur (default sekarang)
+    if (status === 'diambil') { setError(''); setDatesOpen('diambil'); return }
     setBusy(true); setError('')
     const { error } = await supabase.from('work_orders').update({ status }).eq('id', w.id)
     setBusy(false)
@@ -225,7 +229,7 @@ export default function WorkOrderDetail() {
         <div className="section-head tight">
           <h3 className="section-title">Estimasi & pekerjaan</h3>
           <div className="row gap wrap">
-          {can(role, 'editEstimates') && !closed && (
+          {can(role, 'editEstimates') && !closed && w.status !== 'selesai' && (
             ests.length
               ? <Link className="btn btn-sm" to={`/estimasi/baru?parent=${w.is_additional && w.parent_work_order_id ? w.parent_work_order_id : w.id}`}>+ Pengerjaan tambahan (unit baru)</Link>
               : <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>+ Buat estimasi</Link>
@@ -247,23 +251,26 @@ export default function WorkOrderDetail() {
             {g.items.length > 0 && (
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></tr></thead>
+                  <thead><tr><th>Keterangan</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></>}</tr></thead>
                   <tbody>
                     {g.items.map((i) => (
                       <tr key={i.id}>
                         <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
-                        <td className="r">{num(i.qty)} {i.unit || ''}</td><td className="r">{rupiah(i.unit_price)}</td>
-                        <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
+                        <td className="r">{num(i.qty)} {i.unit || ''}</td>
+                        {seePrice && <>
+                          <td className="r">{rupiah(i.unit_price)}</td>
+                          <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
+                        </>}
                       </tr>
                     ))}
-                    <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td></tr>
+                    {seePrice && <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td></tr>}
                   </tbody>
                 </table>
               </div>
             )}
           </div>
         ))}
-        {items.length > 0 && (
+        {items.length > 0 && seePrice && (
           <div className="totals">
             {Number(w.discount_total) > 0 && <div><span>Subtotal</span><span>{rupiah(subtotalAll)}</span></div>}
             {Number(w.discount_total) > 0 && <div><span>Diskon estimasi</span><span>− {rupiah(w.discount_total)}</span></div>}
@@ -277,18 +284,77 @@ export default function WorkOrderDetail() {
       <WoStock w={w} />
 
       <div className="card">
-        <h3 className="section-title">Waktu</h3>
+        <div className="section-head tight">
+          <h3 className="section-title">Waktu</h3>
+          {editWo && w.status !== 'batal' && <button className="btn btn-sm" onClick={() => setDatesOpen(true)}>Ubah tanggal</button>}
+        </div>
         <dl className="dl">
           <dt>Masuk</dt><dd>{tanggalJam(w.entered_at)}</dd>
           <dt>Mulai dikerjakan</dt><dd>{tanggalJam(w.started_at)}</dd>
           <dt>Selesai</dt><dd>{tanggalJam(w.finished_at)}</dd>
-          <dt>Diambil</dt><dd>{tanggalJam(w.picked_up_at)}</dd>
+          <dt>Keluar (diambil)</dt><dd>{tanggalJam(w.picked_up_at)}</dd>
         </dl>
       </div>
 
       {spkOpen && <SpkModal w={w} onClose={() => setSpkOpen(false)} onSaved={() => { setSpkOpen(false); setError(''); toast('SPK disimpan'); load() }} />}
       {notesOpen && <NotesModal w={w} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
+      {datesOpen && <DatesModal w={w} toStatus={datesOpen === true ? null : datesOpen} onClose={() => setDatesOpen(false)}
+        onSaved={() => { toast(datesOpen === true ? 'Tanggal disimpan' : 'Status: ' + WO_STATUS[datesOpen]); setDatesOpen(false); load() }} />}
     </div>
+  )
+}
+
+// Tanggal masuk / mulai / selesai / keluar bisa diatur manual (mis. input susulan).
+// Tanggal selesai menentukan periode omzet di laporan.
+// toStatus = 'diambil': sekaligus menandai kendaraan diambil dengan tanggal keluar yang dipilih.
+function DatesModal({ w, toStatus, onClose, onSaved }) {
+  const status = toStatus || w.status
+  const now = toLocalInput(new Date())
+  const [f, setF] = useState({
+    entered_at: toLocalInput(w.entered_at), started_at: toLocalInput(w.started_at),
+    finished_at: toLocalInput(w.finished_at) || (toStatus ? now : ''),
+    picked_up_at: toLocalInput(w.picked_up_at) || (toStatus === 'diambil' ? now : ''),
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const done = ['selesai', 'diambil'].includes(status)
+  const fields = [
+    ['entered_at', 'Tanggal & jam masuk', !toStatus],
+    ['started_at', 'Mulai dikerjakan', !toStatus && (!!w.started_at || ['dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil'].includes(status))],
+    ['finished_at', 'Tanggal & jam selesai', done],
+    ['picked_up_at', 'Tanggal & jam keluar (diambil)', status === 'diambil'],
+  ].filter((x) => x[2])
+
+  async function save(e) {
+    e.preventDefault()
+    const order = fields.map(([k, l]) => [l, f[k]]).filter(([, v]) => v)
+    for (let i = 1; i < order.length; i++) {
+      if (order[i][1] < order[i - 1][1]) return setError(`${order[i][0]} tidak boleh sebelum ${order[i - 1][0].toLowerCase()}.`)
+    }
+    setBusy(true); setError('')
+    if (toStatus && f.finished_at && f.finished_at < toLocalInput(w.entered_at)) return setError('Tanggal & jam selesai tidak boleh sebelum tanggal masuk.')
+    const patch = toStatus ? { status: toStatus } : {}
+    for (const [k] of fields) patch[k] = fromLocalInput(f[k])
+    const { error } = await supabase.from('work_orders').update(patch).eq('id', w.id)
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    onSaved()
+  }
+  return (
+    <Modal title={toStatus ? 'Tandai ' + WO_STATUS[toStatus] : 'Ubah tanggal work order'} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="dates-form" disabled={busy}>{busy ? 'Menyimpan…' : toStatus ? 'Simpan & tandai ' + WO_STATUS[toStatus] : 'Simpan'}</button></>}>
+      <form id="dates-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        {toStatus === 'diambil' && <p className="muted small">Kendaraan {w.vehicle?.plate_number} keluar dari bengkel. Tanggal & jam terisi waktu sekarang, ubah bila perlu.</p>}
+        {fields.map(([k, label]) => (
+          <Field key={k} label={label} required={k === 'entered_at' || (k === 'finished_at' && done) || (k === 'picked_up_at' && status === 'diambil')}
+            hint={k === 'finished_at' ? 'Menentukan bulan omzet kendaraan ini di laporan.' : null}>
+            <input type="datetime-local" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}
+              required={k === 'entered_at' || (k === 'finished_at' && done) || (k === 'picked_up_at' && status === 'diambil')} />
+          </Field>
+        ))}
+      </form>
+    </Modal>
   )
 }
 
@@ -457,6 +523,7 @@ function WoStock({ w }) {
   const toast = useToast()
   const [rows, setRows] = useState(null)
   const [out, setOut] = useState(false)
+  const [editMove, setEditMove] = useState(null)
   const see = can(role, 'viewStock')
   const load = useCallback(async () => {
     const { data } = await supabase.rpc('wo_stock_issues', { p_wo: w.id })
@@ -466,6 +533,7 @@ function WoStock({ w }) {
   if (!see) return null
 
   const edit = can(role, 'moveStock') && w.status !== 'batal'
+  const seePrice = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual
   const active = (rows || []).filter((r) => !r.cancelled_at)
   const jual = (cat) => active.filter((r) => r.category === cat).reduce((s, r) => s + Number(r.qty) * Number(r.unit_sell_price || 0), 0)
   const modal = active.reduce((s, r) => s + Number(r.qty) * Number(r.unit_buy_price || 0), 0)
@@ -478,11 +546,11 @@ function WoStock({ w }) {
         <h3 className="section-title">Barang dari gudang</h3>
         {edit && <button className="btn btn-primary btn-sm" onClick={() => setOut(true)}>− Keluarkan barang ke nopol ini</button>}
       </div>
-      <p className="small muted">Sparepart & material yang dicatat keluar oleh Gudang untuk kendaraan ini. Nilainya (harga jual gudang) masuk omzet & laba.</p>
+      <p className="small muted">Sparepart & material yang dicatat keluar oleh Gudang untuk kendaraan ini.{seePrice && ' Nilainya (harga jual gudang) masuk omzet & laba.'}</p>
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada barang gudang yang keluar ke nopol ini.</p> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Tanggal</th><th>Barang</th><th>Batch</th><th className="r">Qty</th><th className="r">Harga jual</th><th className="r">Jumlah</th>{edit && <th />}</tr></thead>
+            <thead><tr><th>Tanggal</th><th>Barang</th><th>Batch</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga jual</th><th className="r">Jumlah</th></>}{edit && <th />}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.movement_id} className={r.cancelled_at ? 'inactive' : ''}>
@@ -490,16 +558,21 @@ function WoStock({ w }) {
                   <td><CategoryTag category={r.category} /> {r.item_name}{r.cancelled_at && <> <span className="badge badge-st-batal">Dibatalkan</span></>}</td>
                   <td className="nowrap small">{r.batch_code || '–'}</td>
                   <td className="r nowrap">{num(r.qty)} {r.unit}</td>
-                  <td className="r nowrap">{rupiah(r.unit_sell_price)}</td>
-                  <td className="r nowrap">{rupiah(Number(r.qty) * Number(r.unit_sell_price || 0))}</td>
-                  {edit && <td className="r">{!r.cancelled_at && <button className="btn btn-sm" onClick={() => cancel(r)}>Batalkan</button>}</td>}
+                  {seePrice && <>
+                    <td className="r nowrap">{rupiah(r.unit_sell_price)}</td>
+                    <td className="r nowrap">{rupiah(Number(r.qty) * Number(r.unit_sell_price || 0))}</td>
+                  </>}
+                  {edit && <td className="r nowrap">{!r.cancelled_at && <>
+                    <button className="btn btn-sm" onClick={() => setEditMove(r)}>Ubah</button>
+                    <button className="btn btn-sm" onClick={() => cancel(r)}>Batalkan</button>
+                  </>}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-      {active.length > 0 && (
+      {active.length > 0 && seePrice && (
         <div className="totals">
           <div><span>Sparepart</span><span>{rupiah(jual('sparepart'))}</span></div>
           <div><span>Material</span><span>{rupiah(jual('material'))}</span></div>
@@ -511,6 +584,10 @@ function WoStock({ w }) {
         <StockOutModal branchId={branch.id}
           wo={{ work_order_id: w.id, number: w.number, plate_number: w.vehicle?.plate_number, status: w.status, customer_name: w.customer?.name }}
           onClose={() => setOut(false)} onSaved={() => { setOut(false); load() }} />
+      )}
+      {editMove && (
+        <StockOutEditModal moveId={editMove.movement_id} branchId={branch.id}
+          onClose={() => setEditMove(null)} onSaved={() => { setEditMove(null); load() }} />
       )}
     </div>
   )
