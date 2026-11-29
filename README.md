@@ -34,7 +34,8 @@ Aplikasi manajemen bengkel mobil berbasis web (PWA): bisa dibuka di laptop dan H
 | Invoice | Tata letak mengikuti invoice bengkel (kop + logo, No. Kwitansi `AWI/26/INV/0001`, Telah Diterima Dari, terbilang, Biaya Perbaikan per SPK, rekening, Note TOP, penandatangan). **Satu invoice bisa berisi beberapa SPK** kendaraan yang sama. Draf → Terbitkan (nomor & nilai dikunci). PPN opsional. Kolom tambahan (No. PO, No. SPK, No. Klaim, kolom bebas) dipilih saat cetak. Batal dengan alasan. |
 | Asuransi & own risk | Tagihan ke asuransi (dikurangi own risk) + invoice own risk ke pemilik kendaraan. Tagihan asuransi bisa ditandai "lewat sistem asuransi" (tercatat, tanpa nomor, tidak perlu dicetak). |
 | Pembayaran & piutang | Tunai / transfer (pilih rekening), cicilan, status lunas/terlambat. Jatuh tempo = hari kerja Senin–Sabtu. Umur piutang 0–30 / 31–60 / 61–90 / >90 hari. |
-| Laporan | Omzet & laba per kendaraan / hari / bulan: jasa dari work order + sparepart & material dari gudang, dihitung saat work order Selesai. Piutang termasuk kendaraan selesai yang belum ditagih. Hutang supplier, nilai stok & barang lambat laku. Pratinjau dulu dalam pop-up, lalu cetak / simpan PDF atau unduh Excel (.xlsx). |
+| Input Jasa | Finance menginput jasa per nopol untuk omzet (pilih nopol, jasa dari daftar atau manual, harga). Terpisah dari jasa di estimasi, yang hanya untuk tagihan. Ada daftar kendaraan selesai yang jasanya belum diinput. |
+| Laporan | Omzet & laba per kendaraan / hari / bulan: jasa dari Input Jasa + sparepart & material dari gudang, dihitung saat work order Selesai. Piutang termasuk kendaraan selesai yang belum ditagih. Hutang supplier, nilai stok & barang lambat laku. Pratinjau dulu dalam pop-up, lalu cetak / simpan PDF atau unduh Excel (.xlsx). |
 | Pengaturan invoice | Kop & logo, kode nomor invoice, TOP, tarif PPN, daftar rekening bank, daftar penandatangan, kolom tambahan. |
 
 ## Struktur folder
