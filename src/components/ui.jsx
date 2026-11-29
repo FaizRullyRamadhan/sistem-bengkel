@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 
 // Urutan modal yang sedang terbuka. Tombol Esc hanya menutup modal paling atas
 // (mis. pop-up konfirmasi di atas form, form-nya tetap terbuka).
@@ -30,7 +31,7 @@ export function Modal({ title, onClose, children, footer, wide, size, className 
       <div className={cls} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined}>
         <div className="modal-head">
           <h2>{title}</h2>
-          <button className="btn-icon" onClick={onClose} aria-label="Tutup">✕</button>
+          <button className="btn-icon" onClick={onClose} aria-label="Tutup"><X size={18} strokeWidth={1.75} /></button>
         </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}

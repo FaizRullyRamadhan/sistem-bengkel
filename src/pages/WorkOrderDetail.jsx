@@ -1,3 +1,4 @@
+import { Lock } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
@@ -148,7 +149,7 @@ export default function WorkOrderDetail() {
               <button key={s} className={'step' + (w.status === s ? ' current' : '') + (locked ? ' locked' : '')}
                 disabled={!editWo || busy || w.status === s || w.status === 'batal'} onClick={() => setStatus(s)}
                 title={locked ? 'Isi No. SPK dulu' : ''}>
-                {locked && '🔒 '}{WO_STATUS[s]}
+                {locked && <Lock size={14} strokeWidth={1.75} aria-hidden />}{WO_STATUS[s]}
               </button>
             )
           })}

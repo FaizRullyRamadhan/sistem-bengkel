@@ -14,8 +14,8 @@ export default defineConfig({
         short_name: 'Bengkel',
         description: 'Manajemen bengkel mobil: antrian, SPK, estimasi, sparepart',
         lang: 'id',
-        theme_color: '#1f2933',
-        background_color: '#f4f2ee',
+        theme_color: '#ffffff',
+        background_color: '#f5f5f4',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -26,6 +26,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
         runtimeCaching: [
           {
             // Data terakhir dari Supabase tetap bisa dibaca saat offline (hanya baca).

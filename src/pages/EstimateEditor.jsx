@@ -1,3 +1,4 @@
+import { ArrowUp, ArrowDown, X } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
@@ -260,9 +261,9 @@ export default function EstimateEditor() {
             </>}
             <div className="item-act">
               {editable && <>
-                <button className="btn-icon" onClick={() => move(idx, -1)} aria-label="Naik">↑</button>
-                <button className="btn-icon" onClick={() => move(idx, 1)} aria-label="Turun">↓</button>
-                <button className="btn-icon danger" onClick={() => removeItem(idx)} aria-label="Hapus">✕</button>
+                <button className="btn-icon" onClick={() => move(idx, -1)} aria-label="Naik"><ArrowUp size={16} strokeWidth={1.75} /></button>
+                <button className="btn-icon" onClick={() => move(idx, 1)} aria-label="Turun"><ArrowDown size={16} strokeWidth={1.75} /></button>
+                <button className="btn-icon danger" onClick={() => removeItem(idx)} aria-label="Hapus"><X size={16} strokeWidth={1.75} /></button>
               </>}
             </div>
           </div>
