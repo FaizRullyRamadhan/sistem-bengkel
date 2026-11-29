@@ -31,7 +31,8 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`007_supplier_pembelian_hutang.sql`](../supabase/migrations/007_supplier_pembelian_hutang.sql), lalu
    [`008_sparepart_keluar_dan_jasa_finance.sql`](../supabase/migrations/008_sparepart_keluar_dan_jasa_finance.sql), lalu
    [`009_invoice.sql`](../supabase/migrations/009_invoice.sql), lalu
-   [`010_pembayaran_piutang.sql`](../supabase/migrations/010_pembayaran_piutang.sql).
+   [`010_pembayaran_piutang.sql`](../supabase/migrations/010_pembayaran_piutang.sql), lalu
+   [`011_gudang_terpisah.sql`](../supabase/migrations/011_gudang_terpisah.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.

@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { rupiah, today } from '../lib/format'
 import { bankLabel } from '../lib/finance'
 import { PageHead, Field, ErrorBox, NumberInput, useToast } from '../components/ui'
-import { PartSearch } from '../components/StockModals'
+import { ItemSearch, CategoryTag } from '../components/StockModals'
 import { SupplierModal } from './Suppliers'
 
 function addDays(date, n) {
@@ -42,15 +42,15 @@ export default function PurchaseNew() {
     if (h.payment_term === 'tempo' && supplier) setH((x) => ({ ...x, due_date: addDays(x.purchase_date, supplier.payment_term_days) }))
   }, [h.supplier_id, h.payment_term, h.purchase_date]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function pickPart(p) {
+  async function pickItem(p) {
     if (!p) return
-    // Harga jual awal: dari batch terakhir sparepart ini, atau harga acuan katalog
-    const { data } = await supabase.from('stock_batches').select('buy_price, sell_price').eq('part_id', p.id)
+    // Harga awal: dari batch terakhir barang ini (bisa diubah)
+    const { data } = await supabase.from('stock_batches').select('buy_price, sell_price').eq('item_id', p.id)
       .order('received_at', { ascending: false }).limit(1)
     const last = data?.[0]
     setItems((xs) => [...xs, {
-      key: Math.random(), part: p, qty: 1,
-      buy_price: last ? Number(last.buy_price) : '', sell_price: last ? Number(last.sell_price) : (p.ref_sell_price ?? ''),
+      key: Math.random(), item: p, qty: 1,
+      buy_price: last ? Number(last.buy_price) : '', sell_price: last ? Number(last.sell_price) : '',
     }])
     setAdding(null)
   }
@@ -61,11 +61,11 @@ export default function PurchaseNew() {
 
   async function save(e) {
     e.preventDefault()
-    if (!items.length) return setError('Tambahkan minimal satu sparepart.')
+    if (!items.length) return setError('Tambahkan minimal satu barang.')
     setBusy(true); setError('')
     const { data, error } = await supabase.rpc('create_purchase', {
       p_header: { ...h, discount: Number(h.discount) || 0, tax: Number(h.tax) || 0 },
-      p_items: items.map((x) => ({ part_id: x.part.id, qty: Number(x.qty), buy_price: Number(x.buy_price) || 0, sell_price: Number(x.sell_price) || 0 })),
+      p_items: items.map((x) => ({ item_id: x.item.id, qty: Number(x.qty), buy_price: Number(x.buy_price) || 0, sell_price: Number(x.sell_price) || 0 })),
     })
     setBusy(false)
     if (error) return setError(errMsg(error))
@@ -76,7 +76,7 @@ export default function PurchaseNew() {
   return (
     <form onSubmit={save}>
       <p className="small"><Link to="/pembelian">← Pembelian</Link></p>
-      <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Setiap baris menjadi batch stok baru." />
+      <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Setiap baris menjadi batch stok baru di gudang." />
       <ErrorBox error={error} />
 
       <div className="card">
@@ -123,16 +123,16 @@ export default function PurchaseNew() {
         </div>
       </div>
 
-      <div className="section-head mt"><h2>Sparepart</h2></div>
+      <div className="section-head mt"><h2>Barang</h2></div>
       <div className="card">
         {items.length > 0 && (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Sparepart</th><th className="r">Jumlah</th><th className="r">Harga beli / satuan</th><th className="r">Harga jual / satuan</th><th className="r">Subtotal</th><th /></tr></thead>
+              <thead><tr><th>Barang</th><th className="r">Jumlah</th><th className="r">Harga beli / satuan</th><th className="r">Harga jual / satuan</th><th className="r">Subtotal</th><th /></tr></thead>
               <tbody>
                 {items.map((x) => (
                   <tr key={x.key}>
-                    <td><strong>{x.part.name}</strong><div className="muted small">{x.part.code} · {x.part.unit}</div></td>
+                    <td><CategoryTag category={x.item.category} /> <strong>{x.item.name}</strong><div className="muted small">{x.item.code} · {x.item.unit}</div></td>
                     <td className="r"><NumberInput className="num-in" value={x.qty} onChange={(v) => upItem(x.key, { qty: v })} min="0.01" required aria-label="Jumlah" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, { buy_price: v })} required aria-label="Harga beli" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required aria-label="Harga jual" /></td>
@@ -146,13 +146,13 @@ export default function PurchaseNew() {
         )}
         {adding ? (
           <div className="mt">
-            <PartSearch value={null} onChange={pickPart} autoFocus />
+            <ItemSearch value={null} onChange={pickItem} autoFocus branchId={branch.id} />
             <button type="button" className="btn btn-sm mt" onClick={() => setAdding(null)}>Batal</button>
           </div>
         ) : (
-          <button type="button" className="btn mt" onClick={() => setAdding(true)}>+ Tambah sparepart</button>
+          <button type="button" className="btn mt" onClick={() => setAdding(true)}>+ Tambah barang</button>
         )}
-        <p className="muted small">Harga jual terisi dari batch terakhir sparepart itu (bisa diubah). Batch lama tetap memakai harganya sendiri.</p>
+        <p className="muted small">Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Harga terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
       </div>
 
       <div className="card mt">

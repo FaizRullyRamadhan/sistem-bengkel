@@ -229,8 +229,7 @@ export default function EstimateEditor() {
               ) : <span>{it.description}</span>}
               {it.item_type === 'sparepart' && (
                 <div className="muted small item-sub">
-                  {it._code}{it.batch_id ? ' · batch dipilih' : ' · tanpa batch'}
-                  {it._batch && <> · sisa {num(it._batch.qty)}</>}
+                  {it.part_id ? it._code || 'Katalog' : 'Di luar katalog'}
                 </div>
               )}
             </div>
@@ -294,7 +293,7 @@ export default function EstimateEditor() {
         </div>
       )}
 
-      {picker === 'part' && <PartPickerModal branchId={est.branch_id || branch.id} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
+      {picker === 'part' && <PartPickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
       {picker === 'jasa' && <ServicePickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
     </div>
   )

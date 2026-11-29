@@ -2,18 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { likeTerm, num, rupiah } from '../lib/format'
-import { fetchStockMap } from '../lib/queries'
+import { likeTerm, rupiah } from '../lib/format'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
 
 const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', ref_sell_price: '', photo_url: '', is_active: true }
 
 export default function Parts() {
-  const { role, branch } = useAuth()
+  const { role } = useAuth()
   const [term, setTerm] = useState('')
   const [cat, setCat] = useState('')
   const [rows, setRows] = useState(null)
-  const [stock, setStock] = useState({})
   const [cats, setCats] = useState([])
   const [editing, setEditing] = useState(null)
   const [showInactive, setShowInactive] = useState(false)
@@ -30,18 +28,17 @@ export default function Parts() {
 
   useEffect(() => { const h = setTimeout(load, 250); return () => clearTimeout(h) }, [load])
   useEffect(() => {
-    fetchStockMap(branch?.id).then(setStock)
     supabase.from('parts').select('category').not('category', 'is', null).then(({ data }) => {
       setCats([...new Set((data || []).map((x) => x.category))].sort())
     })
-  }, [branch?.id, editing])
+  }, [editing])
 
   const edit = can(role, 'editParts')
   const switchView = (v) => { setView(v); localSet('parts-view', v) }
 
   return (
     <div>
-      <PageHead title="Katalog Sparepart" sub="Harga beli & jual dicatat per batch saat barang masuk (menu Stok)">
+      <PageHead title="Katalog Sparepart" sub="Daftar sparepart & harga untuk estimasi. Tidak terhubung ke stok gudang.">
         {edit && <button className="btn btn-primary" onClick={() => setEditing(EMPTY)}>+ Sparepart</button>}
       </PageHead>
       <div className="filters">
@@ -59,8 +56,6 @@ export default function Parts() {
       {!rows ? <Loading /> : !rows.length ? <Empty>Belum ada sparepart.</Empty> : view === 'grid' ? (
         <div className="part-grid">
           {rows.map((p) => {
-            const qty = stock[p.id] || 0
-            const low = qty <= Number(p.min_stock)
             return (
               <button key={p.id} className={'part-card' + (p.is_active ? '' : ' inactive')} onClick={() => edit && setEditing(p)} disabled={!edit}>
                 <div className="part-photo">{p.photo_url ? <img src={p.photo_url} alt="" loading="lazy" /> : <span>⚙</span>}</div>
@@ -69,8 +64,8 @@ export default function Parts() {
                   <strong>{p.name}</strong>
                   <div className="small">{p.brand}</div>
                   <div className="part-meta">
-                    <span>{p.ref_sell_price ? rupiah(p.ref_sell_price) : <span className="muted">harga per batch</span>}</span>
-                    <span className={low ? 'stock-low' : 'stock-ok'}>Stok {num(qty)} {p.unit}</span>
+                    <span>{p.ref_sell_price ? rupiah(p.ref_sell_price) : <span className="muted">belum ada harga</span>}</span>
+                    <span className="muted">/ {p.unit}</span>
                   </div>
                 </div>
               </button>
@@ -80,18 +75,14 @@ export default function Parts() {
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Kode</th><th>Nama</th><th>Merek</th><th>Kategori</th><th className="r">Stok</th><th className="r">Min</th><th className="r">Harga acuan</th></tr></thead>
+            <thead><tr><th>Kode</th><th>Nama</th><th>Merek</th><th>Kategori</th><th>Satuan</th><th className="r">Harga estimasi</th></tr></thead>
             <tbody>
-              {rows.map((p) => {
-                const qty = stock[p.id] || 0
-                return (
-                  <tr key={p.id} onClick={() => edit && setEditing(p)} className={edit ? 'clickable' : ''}>
-                    <td>{p.code}</td><td>{p.name}{!p.is_active && <span className="muted"> (nonaktif)</span>}</td><td>{p.brand}</td><td>{p.category}</td>
-                    <td className={'r ' + (qty <= Number(p.min_stock) ? 'stock-low' : '')}>{num(qty)} {p.unit}</td>
-                    <td className="r">{num(p.min_stock)}</td><td className="r">{p.ref_sell_price ? rupiah(p.ref_sell_price) : '–'}</td>
-                  </tr>
-                )
-              })}
+              {rows.map((p) => (
+                <tr key={p.id} onClick={() => edit && setEditing(p)} className={edit ? 'clickable' : ''}>
+                  <td>{p.code}</td><td>{p.name}{!p.is_active && <span className="muted"> (nonaktif)</span>}</td><td>{p.brand}</td><td>{p.category}</td>
+                  <td>{p.unit}</td><td className="r">{p.ref_sell_price ? rupiah(p.ref_sell_price) : '–'}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -125,7 +116,7 @@ function PartModal({ part, categories, onClose, onSaved }) {
       }
       const payload = {
         code: p.code.trim().toUpperCase(), name: p.name.trim(), brand: p.brand || null, category: p.category?.trim() || null,
-        unit: p.unit || 'pcs', min_stock: Number(p.min_stock) || 0, compatibility: p.compatibility || null,
+        unit: p.unit || 'pcs', compatibility: p.compatibility || null,
         ref_sell_price: p.ref_sell_price === '' ? null : Number(p.ref_sell_price), photo_url, is_active: p.is_active,
       }
       const { error } = isNew
@@ -152,8 +143,7 @@ function PartModal({ part, categories, onClose, onSaved }) {
             <datalist id="part-cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
           </Field>
           <Field label="Satuan"><input value={p.unit} onChange={up('unit')} placeholder="pcs, botol, liter, set" /></Field>
-          <Field label="Stok minimum"><NumberInput value={p.min_stock} onChange={(x) => setP({ ...p, min_stock: x })} /></Field>
-          <Field label="Harga jual acuan (opsional)" hint="Dipakai jika belum ada batch stok. Harga sebenarnya mengikuti batch.">
+          <Field label="Harga untuk estimasi (Rp)" hint="Terisi otomatis saat sparepart ini dipilih di estimasi (bisa diubah di estimasi)">
             <NumberInput value={p.ref_sell_price} onChange={(x) => setP({ ...p, ref_sell_price: x })} />
           </Field>
           <Field label="Kecocokan kendaraan (opsional)"><input value={p.compatibility || ''} onChange={up('compatibility')} placeholder="Avanza 2015-2021, Xenia" /></Field>

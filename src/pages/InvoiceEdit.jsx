@@ -12,8 +12,17 @@ import { InvoicePayments } from '../components/InvoicePayments'
 
 export const INVOICE_SELECT = `*, vehicle:vehicles(id, plate_number, brand, model),
   bank:bank_accounts(*), signer:invoice_signers(*),
-  invoice_work_orders(*, wo:work_orders(id, number, spk_number, is_additional, status, claim_number, po_number)),
-  related:invoices!invoices_related_invoice_id_fkey(id, number, kind, total, status, external_billing, bill_to_name)`
+  invoice_work_orders(*, wo:work_orders(id, number, spk_number, is_additional, status, claim_number, po_number))`
+
+// Ambil invoice beserta pasangannya (tagihan asuransi <-> own risk). Pasangan diambil terpisah karena
+// Supabase tidak bisa menggabungkan tabel invoice dengan dirinya sendiri dalam satu permintaan.
+export async function fetchInvoice(id) {
+  const res = await supabase.from('invoices').select(INVOICE_SELECT).eq('id', id).single()
+  if (res.error || !res.data?.related_invoice_id) return res
+  const { data: related } = await supabase.from('invoices')
+    .select('id, number, kind, total, status, external_billing, bill_to_name').eq('id', res.data.related_invoice_id).maybeSingle()
+  return { ...res, data: { ...res.data, related } }
+}
 
 const TEXT_FIELDS = ['bill_to_name', 'vehicle_desc', 'repair_description', 'estimate_ref', 'note', 'external_ref', 'other_label', 'notes']
 
@@ -35,7 +44,7 @@ export default function InvoiceEdit() {
   const [dirty, setDirty] = useState(false)
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('invoices').select(INVOICE_SELECT).eq('id', id).single()
+    const { data, error } = await fetchInvoice(id)
     if (error) return setError(errMsg(error))
     setInv(data)
     setF({

@@ -1,20 +1,14 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { likeTerm, num, rupiah, tanggal } from '../lib/format'
-import { fetchStockMap } from '../lib/queries'
+import { likeTerm, rupiah } from '../lib/format'
 import { Modal } from './ui'
 
-// Pilih sparepart dari katalog, lalu pilih batch (sisa stok & harga jual tiap batch terlihat).
-export function PartPickerModal({ branchId, onPick, onClose }) {
+// Pilih sparepart dari katalog (khusus estimasi, tidak terhubung ke stok gudang).
+export function PartPickerModal({ onPick, onClose }) {
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState([])
-  const [stock, setStock] = useState({})
-  const [part, setPart] = useState(null)
-  const [batches, setBatches] = useState(null)
 
-  useEffect(() => { fetchStockMap(branchId).then(setStock) }, [branchId])
   useEffect(() => {
-    if (part) return
     const h = setTimeout(async () => {
       let q = supabase.from('parts').select('*').eq('is_active', true).order('name').limit(40)
       if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
@@ -22,68 +16,37 @@ export function PartPickerModal({ branchId, onPick, onClose }) {
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
-  }, [term, part])
+  }, [term])
 
-  async function choose(p) {
-    setPart(p); setBatches(null)
-    const { data } = await supabase.rpc('get_part_batches', { p_part_id: p.id, p_branch: branchId })
-    setBatches(data || [])
-  }
-
-  function pick(batch) {
+  function pick(part) {
     onPick({
-      item_type: 'sparepart', part_id: part.id, batch_id: batch?.batch_id || null, service_id: null,
+      item_type: 'sparepart', part_id: part.id, batch_id: null, service_id: null,
       description: part.name, unit: part.unit, qty: 1,
-      unit_price: Number(batch ? batch.sell_price : part.ref_sell_price || 0), discount_percent: 0,
-      _batch: batch ? { qty: Number(batch.qty_remaining), received_at: batch.received_at, code: batch.batch_code } : null,
-      _code: part.code,
+      unit_price: Number(part.ref_sell_price || 0), discount_percent: 0, _code: part.code,
     })
   }
+  const base = { item_type: 'sparepart', part_id: null, batch_id: null, service_id: null, unit: 'pcs', qty: 1, discount_percent: 0, unit_price: 0 }
 
   return (
-    <Modal title={part ? 'Pilih batch: ' + part.name : 'Pilih sparepart'} onClose={onClose} wide>
-      {!part ? (
-        <>
-          <input autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
-          <div className="pick-grid">
-            {rows.map((p) => (
-              <button key={p.id} className="pick-card" onClick={() => choose(p)}>
-                <div className="pick-photo">{p.photo_url ? <img src={p.photo_url} alt="" /> : '⚙'}</div>
-                <div>
-                  <div className="muted small">{p.code}</div>
-                  <strong>{p.name}</strong>
-                  <div className="small">{p.brand}</div>
-                  <div className={'small ' + ((stock[p.id] || 0) > 0 ? 'stock-ok' : 'stock-low')}>Stok {num(stock[p.id] || 0)} {p.unit}</div>
-                </div>
-              </button>
-            ))}
-            {!rows.length && <p className="muted">Tidak ada sparepart yang cocok.</p>}
-          </div>
-        </>
-      ) : (
-        <>
-          <button className="btn btn-sm" onClick={() => setPart(null)}>← Kembali</button>
-          {batches === null ? <p className="muted">Memuat batch…</p> : (
-            <div className="list mt">
-              {batches.map((b) => (
-                <button key={b.batch_id} className="list-row" onClick={() => pick(b)}>
-                  <div className="grow">
-                    <strong>{rupiah(b.sell_price)}</strong> <span className="muted">/ {part.unit}</span>
-                    <div className="muted small">Masuk {tanggal(b.received_at)}{b.batch_code ? ' · ' + b.batch_code : ''}</div>
-                  </div>
-                  <span className="stock-ok">Sisa {num(b.qty_remaining)} {part.unit}</span>
-                </button>
-              ))}
-              <button className="list-row" onClick={() => pick(null)}>
-                <div className="grow">
-                  <strong>Tanpa batch</strong>
-                  <div className="muted small">{batches.length ? 'Harga diisi manual.' : 'Belum ada stok untuk barang ini.'} Harga acuan: {part.ref_sell_price ? rupiah(part.ref_sell_price) : '–'}</div>
-                </div>
-              </button>
+    <Modal title="Pilih sparepart" onClose={onClose} wide>
+      <input autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
+      <div className="pick-grid">
+        {rows.map((p) => (
+          <button key={p.id} className="pick-card" onClick={() => pick(p)}>
+            <div className="pick-photo">{p.photo_url ? <img src={p.photo_url} alt="" /> : '⚙'}</div>
+            <div>
+              <div className="muted small">{p.code}</div>
+              <strong>{p.name}</strong>
+              <div className="small">{p.brand}</div>
+              <div className="small">{p.ref_sell_price ? rupiah(p.ref_sell_price) + ' / ' + p.unit : <span className="muted">harga diisi manual</span>}</div>
             </div>
-          )}
-        </>
-      )}
+          </button>
+        ))}
+        <button className="pick-card" onClick={() => onPick({ ...base, description: term.trim() })}>
+          <div className="pick-photo">+</div>
+          <div><strong>Sparepart lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
+        </button>
+      </div>
     </Modal>
   )
 }

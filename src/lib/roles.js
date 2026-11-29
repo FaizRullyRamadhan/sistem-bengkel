@@ -37,7 +37,6 @@ const RULES = {
   payInvoices:    [P, FI],
   viewInvoicePayments: [P, KB, FI],
   viewReports:    [P, KB, FI],
-  pickWoBatch:    [P, KB, GU],
   editWoServices: [P, KB, FI],
   editMechanics:  [P, KB],
   settings:       [P],

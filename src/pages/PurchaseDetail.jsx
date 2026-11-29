@@ -6,6 +6,7 @@ import { can } from '../lib/roles'
 import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, PAY_METHOD, bankLabel, daysUntil } from '../lib/finance'
 import { PageHead, Modal, Field, ErrorBox, Loading, NumberInput, useToast } from '../components/ui'
+import { CATEGORY } from '../components/StockModals'
 
 export default function PurchaseDetail() {
   const { id } = useParams()
@@ -19,7 +20,7 @@ export default function PurchaseDetail() {
 
   const load = useCallback(async () => {
     const { data } = await supabase.from('purchases')
-      .select('*, supplier:suppliers(*), purchase_items(*, part:parts(code, name, unit)), purchase_payments(*, bank:bank_accounts(*))')
+      .select('*, supplier:suppliers(*), purchase_items(*, item:stock_items(code, name, unit, category)), purchase_payments(*, bank:bank_accounts(*))')
       .eq('id', id).single()
     setP(data)
     const ids = (data?.purchase_items || []).map((i) => i.id)
@@ -63,16 +64,16 @@ export default function PurchaseDetail() {
         </div>
       </div>
 
-      <h2 className="section-title">Sparepart</h2>
+      <h2 className="section-title">Barang</h2>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Sparepart</th><th>Batch</th><th className="r">Jumlah</th><th className="r">Harga beli</th><th className="r">Harga jual</th><th className="r">Subtotal</th></tr></thead>
+          <thead><tr><th>Barang</th><th>Batch</th><th className="r">Jumlah</th><th className="r">Harga beli</th><th className="r">Harga jual</th><th className="r">Subtotal</th></tr></thead>
           <tbody>
             {p.purchase_items.map((i) => (
               <tr key={i.id}>
-                <td><Link to={'/stok/' + i.part_id}>{i.part?.name}</Link><div className="muted small">{i.part?.code}</div></td>
+                <td><Link to={'/stok/' + i.item_id}>{i.item?.name}</Link><div className="muted small">{i.item?.code} · {CATEGORY[i.item?.category]}</div></td>
                 <td className="nowrap">{batches[i.id]?.batch_code || '–'}</td>
-                <td className="r nowrap">{num(i.qty)} {i.part?.unit}</td>
+                <td className="r nowrap">{num(i.qty)} {i.item?.unit}</td>
                 <td className="r nowrap">{rupiah(i.buy_price)}</td>
                 <td className="r nowrap">{rupiah(i.sell_price)}</td>
                 <td className="r nowrap">{rupiah(i.line_total)}</td>

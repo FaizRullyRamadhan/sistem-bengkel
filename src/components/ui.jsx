@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 export function Modal({ title, onClose, children, footer, wide }) {
@@ -89,16 +89,79 @@ export function ToastProvider({ children }) {
 }
 export const useToast = () => useContext(ToastCtx)
 
-// Input angka yang tetap nyaman di HP (keyboard angka)
-export function NumberInput({ value, onChange, min = 0, step = 'any', ...rest }) {
+// Input angka dengan pemisah ribuan (1.250.000) dan koma desimal (2,5). Keyboard angka di HP.
+// - step 1 (atau kelipatan bulat) = hanya bilangan bulat; selain itu boleh desimal.
+// - plain = tanpa titik ribuan (mis. tahun kendaraan).
+// - Titik yang diketik pengguna di kolom desimal dianggap koma.
+const groupFmt = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 4 })
+const numText = (v, plain) => {
+  if (v === '' || v === null || v === undefined || Number.isNaN(Number(v))) return ''
+  return plain ? String(v).replace('.', ',') : groupFmt.format(Number(v))
+}
+
+export function NumberInput({ value, onChange, min = 0, max, step, plain, onBlur, ...rest }) {
+  const ref = useRef(null)
+  const intOnly = step !== undefined && step !== 'any' && Number(step) >= 1
+  const allowNeg = min !== undefined && min !== null && min !== '' && Number(min) < 0
+  const [text, setText] = useState(() => numText(value, plain))
+  const last = useRef(value)
+
+  // Nilai diubah dari luar (mis. form dikosongkan): tampilkan ulang
+  useEffect(() => {
+    if (value !== last.current) { last.current = value; setText(numText(value, plain)) }
+  }, [value, plain])
+
+  // Batas minimum / maksimum memakai pesan validasi biasa
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const n = value === '' || value === null || value === undefined ? null : Number(value)
+    let msg = ''
+    if (n !== null && min !== undefined && min !== null && min !== '' && n < Number(min)) msg = 'Minimal ' + numText(min, plain)
+    else if (n !== null && max !== undefined && max !== null && max !== '' && n > Number(max)) msg = 'Maksimal ' + numText(max, plain)
+    el.setCustomValidity(msg)
+  }, [value, min, max])
+
+  function handle(e) {
+    const el = e.target
+    let raw = el.value
+    const caret = el.selectionStart ?? raw.length
+    if (!intOnly && !raw.includes(',') && caret > 0 && raw[caret - 1] === '.' &&
+        (raw.match(/\./g) || []).length > (text.match(/\./g) || []).length) {
+      raw = raw.slice(0, caret - 1) + ',' + raw.slice(caret)
+    }
+    const sig = (s) => s.replace(/[^\d,-]/g, '').length
+    const before = sig(raw.slice(0, caret))
+    const neg = allowNeg && raw.trim().startsWith('-')
+    const digits = raw.replace(/[^\d,]/g, '')
+    const [ip0, ...frac] = digits.split(',')
+    const dec = !intOnly && digits.includes(',') ? frac.join('').slice(0, 4) : null
+    const ip = ip0.replace(/^0+(?=\d)/, '')
+    const grouped = plain ? ip : ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+    let out = grouped + (dec !== null ? ',' + dec : '')
+    if (!ip && dec !== null) out = '0,' + dec
+    if (neg) out = '-' + out
+    const n = !ip && dec === null ? '' : Number((neg ? '-' : '') + (ip || '0') + (dec ? '.' + dec : ''))
+    setText(out)
+    last.current = n
+    onChange(n)
+    requestAnimationFrame(() => {
+      if (document.activeElement !== el) return
+      let count = 0, pos = 0
+      while (pos < out.length && count < before) { if (/[\d,-]/.test(out[pos])) count++; pos++ }
+      el.setSelectionRange(pos, pos)
+    })
+  }
+
   return (
     <input
-      type="number"
-      inputMode="decimal"
-      min={min}
-      step={step}
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value === '' ? '' : Number(e.target.value))}
+      ref={ref}
+      type="text"
+      inputMode={intOnly ? 'numeric' : 'decimal'}
+      autoComplete="off"
+      value={text}
+      onChange={handle}
+      onBlur={(e) => { setText(numText(last.current, plain)); onBlur?.(e) }}
       {...rest}
     />
   )
@@ -122,6 +185,7 @@ function problem(el) {
   if (v.tooShort) return `Minimal ${el.minLength} karakter`
   if (v.rangeUnderflow) return `Minimal ${el.min}`
   if (v.rangeOverflow) return `Maksimal ${el.max}`
+  if (v.customError) return el.validationMessage
   return 'Isian belum benar'
 }
 

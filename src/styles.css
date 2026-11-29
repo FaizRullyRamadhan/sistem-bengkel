@@ -119,6 +119,7 @@ textarea { resize: vertical; }
 .section-head.tight { margin: 0 0 10px; }
 .section-title { font-size: .95rem; font-weight: 700; margin: 0 0 10px; color: var(--ink-2); }
 .section-head .section-title { margin: 0; }
+.section-title.mt { margin-top: 24px; }
 
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
 .card.narrow { max-width: 440px; width: 100%; }
@@ -196,6 +197,8 @@ div.list-row { cursor: default; }
 .tag-perusahaan { background: #f5e6f7; color: #8a3a96; }
 .tag-sparepart { background: #fdf0dc; color: #8a5208; }
 .tag-jasa { background: #e5f3ea; color: #26744a; }
+.tag-cat-sparepart { background: #fdf0dc; color: #8a5208; }
+.tag-cat-material { background: #e8eefb; color: #34508f; }
 
 /* Plat nomor gaya Indonesia: hitam, huruf putih */
 .plate { display: inline-block; font-family: var(--mono); font-weight: 700; letter-spacing: .04em; background: #1b1f23; color: #fff; padding: 2px 8px; border-radius: 5px; border: 2px solid #1b1f23; box-shadow: inset 0 0 0 1px #6b7178; white-space: nowrap; font-size: .9rem; }

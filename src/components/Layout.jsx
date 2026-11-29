@@ -12,7 +12,7 @@ const MENU = [
   { to: '/pelanggan', label: 'Pelanggan', icon: '☺', perm: 'viewCustomers' },
   { to: '/kendaraan', label: 'Kendaraan', icon: '⛟' },
   { to: '/sparepart', label: 'Katalog Sparepart', icon: '⚙' },
-  { to: '/stok', label: 'Stok', icon: '▤', perm: 'viewStock' },
+  { to: '/stok', label: 'Gudang', icon: '▤', perm: 'viewStock' },
   { to: '/pembelian', label: 'Pembelian & Hutang', icon: '⇩', perm: 'viewPurchases' },
   { to: '/jasa', label: 'Daftar Jasa', icon: '✦', perm: 'viewServices' },
   { to: '/mekanik', label: 'Mekanik', icon: '✋', perm: 'editMechanics' },
