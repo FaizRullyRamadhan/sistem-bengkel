@@ -90,7 +90,7 @@ export default function Board() {
       )}
       {lowStock > 0 && (
         <div className="alert alert-warn">
-          {lowStock} sparepart di bawah stok minimum. <Link to="/stok?filter=minimum">Lihat daftarnya →</Link>
+          {lowStock} barang gudang di bawah stok minimum. <Link to="/stok?filter=minimum">Lihat daftarnya →</Link>
         </div>
       )}
 

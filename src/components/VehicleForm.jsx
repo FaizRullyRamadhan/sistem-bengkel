@@ -27,7 +27,7 @@ export function VehicleFields({ v, set, ownerName }) {
       <Field label="No. Polisi" required><input value={v.plate_number} onChange={up('plate_number')} placeholder="B 1234 CD" required style={{ textTransform: 'uppercase' }} /></Field>
       <Field label="Merek"><input value={v.brand || ''} onChange={up('brand')} placeholder="Toyota" /></Field>
       <Field label="Tipe"><input value={v.model || ''} onChange={up('model')} placeholder="Avanza 1.3 G" /></Field>
-      <Field label="Tahun"><NumberInput value={v.year} onChange={(x) => set({ ...v, year: x })} min={1950} step={1} /></Field>
+      <Field label="Tahun"><NumberInput value={v.year} onChange={(x) => set({ ...v, year: x })} min={1950} step={1} plain /></Field>
       <Field label="Warna"><input value={v.color || ''} onChange={up('color')} /></Field>
       <Field label="Kilometer terakhir"><NumberInput value={v.last_km} onChange={(x) => set({ ...v, last_km: x })} step={1} /></Field>
       <Field label="No. Rangka"><input value={v.chassis_number || ''} onChange={up('chassis_number')} /></Field>

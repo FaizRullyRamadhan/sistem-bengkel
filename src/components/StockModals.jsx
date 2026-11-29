@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { likeTerm, num, rupiah, tanggal } from '../lib/format'
+import { WO_STATUS } from '../lib/roles'
 import { Modal, Field, ErrorBox, NumberInput, useToast } from './ui'
+
+export const CATEGORY = { sparepart: 'Sparepart', material: 'Material' }
 
 export const MOVE_LABEL = {
   saldo_awal: 'Stok awal',
   masuk_pembelian: 'Pembelian',
-  masuk_retur: 'Retur dari pelanggan',
+  masuk_retur: 'Kembali dari nopol',
   masuk_penyesuaian: 'Penyesuaian (masuk)',
-  keluar_work_order: 'Dipakai work order',
+  keluar_work_order: 'Keluar ke nopol',
   keluar_retur_supplier: 'Retur ke supplier',
   keluar_rusak: 'Rusak / hilang',
   keluar_penyesuaian: 'Penyesuaian (keluar)',
@@ -17,16 +20,35 @@ export const MOVE_LABEL = {
   opname: 'Stok opname',
 }
 const IN_TYPES = ['saldo_awal', 'masuk_retur', 'masuk_penyesuaian']
-const OUT_TYPES = ['keluar_rusak', 'keluar_retur_supplier', 'keluar_penyesuaian']
+const OUT_OTHER = ['keluar_rusak', 'keluar_retur_supplier', 'keluar_penyesuaian']
 
-// Pilih sparepart dengan mengetik nama/kode (dipakai di form stok & pembelian).
-export function PartSearch({ value, onChange, autoFocus }) {
+// Barang keluar yang masih bisa dibatalkan (bukan bagian dari pembatalan pembelian)
+export const canCancelMove = (m) => Number(m.qty) < 0 && !m.cancelled_at && m.ref_table !== 'purchases' &&
+  ['keluar_work_order', ...OUT_OTHER].includes(m.movement_type)
+
+export function CategoryTag({ category }) {
+  return <span className={'tag tag-cat-' + category}>{CATEGORY[category] || category}</span>
+}
+
+// Sisa stok per barang di cabang ini
+export async function fetchItemStock(branchId) {
+  const { data } = await supabase.rpc('get_item_stock', { p_branch: branchId })
+  const map = {}
+  for (const r of data || []) map[r.item_id] = Number(r.qty)
+  return map
+}
+
+// Pilih barang gudang dengan mengetik nama/kode. Barang yang belum ada bisa langsung ditambahkan.
+export function ItemSearch({ value, onChange, autoFocus, branchId, allowNew = true }) {
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState([])
+  const [stock, setStock] = useState({})
+  const [adding, setAdding] = useState(false)
+  useEffect(() => { if (branchId) fetchItemStock(branchId).then(setStock) }, [branchId])
   useEffect(() => {
     if (value) return
     const h = setTimeout(async () => {
-      let q = supabase.from('parts').select('id, code, name, unit, brand, ref_sell_price').eq('is_active', true).order('name').limit(15)
+      let q = supabase.from('stock_items').select('id, code, name, category, unit, brand, min_stock').eq('is_active', true).order('name').limit(15)
       if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},brand.ilike.${likeTerm(term)}`)
       const { data } = await q
       setRows(data || [])
@@ -37,30 +59,94 @@ export function PartSearch({ value, onChange, autoFocus }) {
   if (value) {
     return (
       <div className="picked">
-        <div className="grow"><strong>{value.name}</strong> <span className="muted small">{value.code} · {value.unit}</span></div>
+        <div className="grow"><CategoryTag category={value.category} /> <strong>{value.name}</strong> <span className="muted small">{value.code} · {value.unit}</span></div>
         <button type="button" className="btn btn-sm" onClick={() => onChange(null)}>Ganti</button>
       </div>
     )
   }
   return (
     <div>
-      <input autoFocus={autoFocus} placeholder="Ketik nama atau kode sparepart…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Sparepart" />
+      <input autoFocus={autoFocus} placeholder="Ketik nama atau kode barang…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Barang" />
       <div className="list pick-list">
         {rows.map((p) => (
           <button type="button" key={p.id} className="list-row" onClick={() => onChange(p)}>
-            <div className="grow"><strong>{p.name}</strong> <span className="muted small">{p.code}{p.brand ? ' · ' + p.brand : ''}</span></div>
+            <div className="grow"><CategoryTag category={p.category} /> <strong>{p.name}</strong> <span className="muted small">{p.code}{p.brand ? ' · ' + p.brand : ''}</span></div>
+            {branchId && <span className={'small nowrap ' + ((stock[p.id] || 0) > 0 ? 'stock-ok' : 'muted')}>Stok {num(stock[p.id] || 0)} {p.unit}</span>}
           </button>
         ))}
-        {!rows.length && <div className="muted small pad">Tidak ada sparepart yang cocok. Tambahkan dulu di Katalog Sparepart.</div>}
+        {!rows.length && <div className="muted small pad">Tidak ada barang yang cocok.</div>}
+        {allowNew && (
+          <button type="button" className="list-row" onClick={() => setAdding(true)}>
+            <div className="grow"><strong>+ Barang baru{term.trim() ? `: "${term.trim()}"` : ''}</strong><div className="muted small">Tambahkan ke daftar barang gudang</div></div>
+          </button>
+        )}
       </div>
+      {adding && <ItemModal item={{ name: term.trim() }} onClose={() => setAdding(false)} onSaved={(it) => { setAdding(false); onChange(it) }} />}
     </div>
   )
 }
 
-// Barang masuk selain pembelian: stok awal, retur pelanggan, penyesuaian. Selalu jadi batch baru.
-export function StockInModal({ part: initialPart, onClose, onSaved }) {
+// Tambah / ubah barang gudang (sparepart atau material)
+export function ItemModal({ item, onClose, onSaved }) {
   const toast = useToast()
-  const [part, setPart] = useState(initialPart || null)
+  const isNew = !item.id
+  const [f, setF] = useState({
+    category: item.category || 'sparepart', name: item.name || '', code: item.code || '', brand: item.brand || '',
+    unit: item.unit || 'pcs', min_stock: item.min_stock ?? 0, notes: item.notes || '', is_active: item.is_active ?? true,
+  })
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const up = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const payload = {
+      category: f.category, name: f.name.trim(), code: f.code.trim() || null, brand: f.brand.trim() || null,
+      unit: f.unit.trim() || 'pcs', min_stock: Number(f.min_stock) || 0, notes: f.notes.trim() || null, is_active: f.is_active,
+    }
+    const q = isNew
+      ? supabase.from('stock_items').insert(payload).select('id, code, name, category, unit, brand, min_stock').single()
+      : supabase.from('stock_items').update(payload).eq('id', item.id).select('id, code, name, category, unit, brand, min_stock').single()
+    const { data, error } = await q
+    setBusy(false)
+    if (error) return setError(/duplicate|unique/i.test(error.message) ? 'Kode barang sudah dipakai barang lain.' : errMsg(error))
+    toast(isNew ? `Barang baru: ${data.name} (${data.code})` : 'Barang disimpan')
+    onSaved(data)
+  }
+
+  return (
+    <Modal title={isNew ? 'Barang gudang baru' : 'Ubah barang gudang'} onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="item-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
+      <form id="item-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <Field label="Kategori" required>
+          <div className="seg">
+            {Object.entries(CATEGORY).map(([k, l]) => (
+              <button type="button" key={k} className={f.category === k ? 'on' : ''} onClick={() => setF({ ...f, category: k })}>{l}</button>
+            ))}
+          </div>
+        </Field>
+        <Field label="Nama barang" required><input value={f.name} onChange={up('name')} required autoFocus /></Field>
+        <div className="grid-2">
+          <Field label="Kode" hint={isNew ? 'Kosongkan agar dibuat otomatis, mis. ' + (f.category === 'material' ? 'MT' : 'SP') + '-0001' : null}>
+            <input value={f.code} onChange={up('code')} placeholder="Otomatis" />
+          </Field>
+          <Field label="Merek"><input value={f.brand} onChange={up('brand')} /></Field>
+          <Field label="Satuan"><input value={f.unit} onChange={up('unit')} placeholder="pcs, liter, kaleng, set" /></Field>
+          <Field label="Stok minimum" hint="Peringatan muncul bila stok di bawah angka ini"><NumberInput value={f.min_stock} onChange={(x) => setF({ ...f, min_stock: x })} /></Field>
+        </div>
+        <Field label="Catatan"><input value={f.notes} onChange={up('notes')} placeholder="Opsional" /></Field>
+        {!isNew && <label className="check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Aktif (muncul di pencarian barang)</label>}
+      </form>
+    </Modal>
+  )
+}
+
+// Barang masuk selain pembelian: stok awal, retur, penyesuaian. Selalu jadi batch baru.
+export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) {
+  const toast = useToast()
+  const [item, setItem] = useState(initialItem || null)
   const [f, setF] = useState({ type: 'saldo_awal', qty: '', buy: '', sell: '', notes: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -70,17 +156,17 @@ export function StockInModal({ part: initialPart, onClose, onSaved }) {
     e?.preventDefault()
     const form = document.getElementById('stock-in-form')
     if (!form.reportValidity()) return
-    if (!part) { setError('Pilih sparepart dulu.'); return }
+    if (!item) { setError('Pilih barang dulu.'); return }
     setBusy(true); setError('')
     const { error } = await supabase.rpc('stock_in', {
-      p_part: part.id, p_qty: Number(f.qty), p_buy: Number(f.buy) || 0, p_sell: Number(f.sell) || 0, p_type: f.type, p_notes: f.notes || null,
+      p_item: item.id, p_qty: Number(f.qty), p_buy: Number(f.buy) || 0, p_sell: Number(f.sell) || 0, p_type: f.type, p_notes: f.notes || null,
     })
     setBusy(false)
     if (error) { setError(errMsg(error)); return }
-    toast(`${part.name}: masuk ${num(f.qty)} ${part.unit}`)
+    toast(`${item.name}: masuk ${num(f.qty)} ${item.unit}`)
     if (again) {
       setCount((c) => c + 1)
-      setPart(initialPart || null)
+      setItem(initialItem || null)
       setF({ ...f, qty: '', buy: '', sell: '', notes: '' })
     } else onSaved()
   }
@@ -88,28 +174,28 @@ export function StockInModal({ part: initialPart, onClose, onSaved }) {
   return (
     <Modal title="Barang masuk" onClose={count ? onSaved : onClose} wide
       footer={<>
-        <button className="btn" onClick={count ? onSaved : onClose}>{count ? 'Selesai' : 'Batal'}</button>
-        {!initialPart && <button className="btn" disabled={busy} onClick={(e) => save(e, true)}>Simpan & tambah lagi</button>}
+        <button type="button" className="btn" onClick={count ? onSaved : onClose}>{count ? 'Selesai' : 'Batal'}</button>
+        {!initialItem && <button type="button" className="btn" disabled={busy} onClick={(e) => save(e, true)}>Simpan & tambah lagi</button>}
         <button className="btn btn-primary" form="stock-in-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
       </>}>
       <form id="stock-in-form" onSubmit={save}>
         <ErrorBox error={error} />
         {count > 0 && <div className="alert alert-info">{count} barang sudah disimpan.</div>}
         <p className="muted small">Barang dari supplier dicatat lewat menu Pembelian. Setiap barang masuk menjadi batch baru dengan harganya sendiri; batch lama tidak berubah.</p>
-        <Field label="Sparepart" required><PartSearch value={part} onChange={setPart} autoFocus={!initialPart} /></Field>
+        <Field label="Barang" required><ItemSearch value={item} onChange={setItem} autoFocus={!initialItem} branchId={branchId} /></Field>
         <div className="grid-2">
           <Field label="Jenis" required>
             <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-              {IN_TYPES.map((t) => <option key={t} value={t}>{MOVE_LABEL[t]}</option>)}
+              {IN_TYPES.map((t) => <option key={t} value={t}>{t === 'masuk_retur' ? 'Retur / barang kembali' : MOVE_LABEL[t]}</option>)}
             </select>
           </Field>
-          <Field label={'Jumlah' + (part ? ` (${part.unit})` : '')} required>
+          <Field label={'Jumlah' + (item ? ` (${item.unit})` : '')} required>
             <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" required />
           </Field>
-          <Field label="Harga beli per satuan" required hint="Dipakai untuk menghitung laba">
+          <Field label="Harga beli per satuan (Rp)" required hint="Dipakai untuk menghitung laba">
             <NumberInput value={f.buy} onChange={(x) => setF({ ...f, buy: x })} required />
           </Field>
-          <Field label="Harga jual per satuan" required hint={part?.ref_sell_price ? 'Harga acuan katalog: ' + rupiah(part.ref_sell_price) : null}>
+          <Field label="Harga jual per satuan (Rp)" required hint="Dipakai untuk omzet saat barang keluar ke nopol">
             <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
           </Field>
         </div>
@@ -119,50 +205,124 @@ export function StockInModal({ part: initialPart, onClose, onSaved }) {
   )
 }
 
-// Barang keluar manual (bukan untuk work order): pilih batch yang dikurangi.
-export function StockOutModal({ part: initialPart, batch: initialBatch, onClose, onSaved }) {
+// Cari nopol / work order tujuan barang keluar
+export function WoSearch({ value, onChange, branchId }) {
+  const [term, setTerm] = useState('')
+  const [rows, setRows] = useState(null)
+  useEffect(() => {
+    if (value) return
+    const h = setTimeout(async () => {
+      const { data } = await supabase.rpc('stock_wo_options', { p_term: term.trim() || null, p_branch: branchId })
+      setRows(data || [])
+    }, 200)
+    return () => clearTimeout(h)
+  }, [term, value, branchId])
+
+  if (value) {
+    return (
+      <div className="picked">
+        <div className="grow"><b className="plate">{value.plate_number}</b> <span className="muted small">{value.number} · {WO_STATUS[value.status]}{value.customer_name ? ' · ' + value.customer_name : ''}</span></div>
+        <button type="button" className="btn btn-sm" onClick={() => onChange(null)}>Ganti</button>
+      </div>
+    )
+  }
+  return (
+    <div>
+      <input placeholder="Ketik no. polisi, no. WO, atau no. SPK…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Nopol tujuan" />
+      <div className="list pick-list">
+        {(rows || []).map((w) => (
+          <button type="button" key={w.work_order_id} className="list-row" onClick={() => onChange(w)}>
+            <div className="grow">
+              <b className="plate">{w.plate_number}</b> <span className="small">{w.vehicle}</span>
+              <div className="muted small">{w.number}{w.spk_number ? ' · SPK ' + w.spk_number : ''}{w.customer_name ? ' · ' + w.customer_name : ''}</div>
+            </div>
+            <span className="small muted nowrap">{WO_STATUS[w.status]}</span>
+          </button>
+        ))}
+        {rows && !rows.length && <div className="muted small pad">Tidak ada work order yang cocok.</div>}
+      </div>
+    </div>
+  )
+}
+
+// Barang keluar: ke nopol (masuk omzet) atau lainnya (retur supplier, rusak, penyesuaian).
+export function StockOutModal({ item: initialItem, batch: initialBatch, wo: initialWo, branchId, onClose, onSaved }) {
   const toast = useToast()
-  const [part, setPart] = useState(initialPart || null)
+  const [item, setItem] = useState(initialItem || null)
   const [batches, setBatches] = useState(null)
   const [batchId, setBatchId] = useState(initialBatch?.id || '')
-  const [f, setF] = useState({ type: 'keluar_rusak', qty: '', notes: '' })
+  const [purpose, setPurpose] = useState('nopol')
+  const [wo, setWo] = useState(initialWo || null)
+  const [f, setF] = useState({ type: 'keluar_rusak', qty: '', sell: '', notes: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [count, setCount] = useState(0)
 
   useEffect(() => {
     setBatches(null)
-    if (!part) return
+    if (!item) return
     supabase.from('stock_batches').select('id, batch_code, received_at, qty_remaining, buy_price, sell_price')
-      .eq('part_id', part.id).gt('qty_remaining', 0).order('received_at')
+      .eq('item_id', item.id).eq('branch_id', branchId).gt('qty_remaining', 0).order('received_at')
       .then(({ data }) => {
         setBatches(data || [])
-        if (data?.length === 1) setBatchId(data[0].id)
+        if (data?.length === 1 && !initialBatch) setBatchId(data[0].id)
       })
-  }, [part])
+  }, [item, branchId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const batch = batches?.find((b) => b.id === batchId)
+  // Harga jual mengikuti batch yang dipilih (bisa diubah)
+  useEffect(() => { if (batch) setF((x) => ({ ...x, sell: Number(batch.sell_price) })) }, [batch?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function save(e) {
-    e.preventDefault()
-    if (!part || !batchId) { setError('Pilih sparepart dan batch dulu.'); return }
+  async function save(e, again) {
+    e?.preventDefault()
+    const form = document.getElementById('stock-out-form')
+    if (!form.reportValidity()) return
+    if (!item || !batchId) { setError('Pilih barang dan batch dulu.'); return }
+    if (purpose === 'nopol' && !wo) { setError('Pilih nopol tujuan.'); return }
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('stock_out', { p_batch: batchId, p_qty: Number(f.qty), p_type: f.type, p_notes: f.notes })
+    const { error } = await supabase.rpc('stock_out', purpose === 'nopol'
+      ? { p_batch: batchId, p_qty: Number(f.qty), p_type: 'keluar_work_order', p_wo: wo.work_order_id, p_sell: Number(f.sell) || 0, p_notes: f.notes || null }
+      : { p_batch: batchId, p_qty: Number(f.qty), p_type: f.type, p_notes: f.notes })
     setBusy(false)
     if (error) { setError(errMsg(error)); return }
-    toast(`${part.name}: keluar ${num(f.qty)} ${part.unit}`)
-    onSaved()
+    toast(`${item.name}: keluar ${num(f.qty)} ${item.unit}` + (purpose === 'nopol' ? ` ke ${wo.plate_number}` : ''))
+    if (again) {
+      setCount((c) => c + 1)
+      setItem(initialItem || null); setBatchId(''); setBatches(null)
+      setF({ ...f, qty: '', sell: '', notes: '' })
+    } else onSaved()
   }
 
+  const close = count ? onSaved : onClose
   return (
-    <Modal title="Barang keluar" onClose={onClose} wide
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="stock-out-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
+    <Modal title="Barang keluar" onClose={close} wide
+      footer={<>
+        <button type="button" className="btn" onClick={close}>{count ? 'Selesai' : 'Batal'}</button>
+        {!initialItem && <button type="button" className="btn" disabled={busy} onClick={(e) => save(e, true)}>Simpan & tambah lagi</button>}
+        <button className="btn btn-primary" form="stock-out-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
+      </>}>
       <form id="stock-out-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="muted small">Sparepart untuk work order keluar otomatis saat work order selesai, tidak perlu dicatat di sini.</p>
-        <Field label="Sparepart" required><PartSearch value={part} onChange={(p) => { setPart(p); setBatchId('') }} autoFocus={!initialPart} /></Field>
-        {part && (
+        {count > 0 && <div className="alert alert-info">{count} barang sudah dicatat keluar{purpose === 'nopol' && wo ? ` ke ${wo.plate_number}` : ''}.</div>}
+        <Field label="Keluar untuk" required>
+          <div className="seg">
+            <button type="button" className={purpose === 'nopol' ? 'on' : ''} onClick={() => setPurpose('nopol')}>Kendaraan (nopol)</button>
+            <button type="button" className={purpose === 'lain' ? 'on' : ''} onClick={() => setPurpose('lain')}>Lainnya</button>
+          </div>
+        </Field>
+        {purpose === 'nopol'
+          ? <Field label="Nopol tujuan" required hint="Barang ini masuk omzet kendaraan tersebut"><WoSearch value={wo} onChange={setWo} branchId={branchId} /></Field>
+          : (
+            <Field label="Jenis" required>
+              <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
+                {OUT_OTHER.map((t) => <option key={t} value={t}>{MOVE_LABEL[t]}</option>)}
+              </select>
+            </Field>
+          )}
+        <Field label="Barang" required><ItemSearch value={item} onChange={(p) => { setItem(p); setBatchId('') }} branchId={branchId} allowNew={false} /></Field>
+        {item && (
           <Field label="Batch" required>
-            {batches === null ? <span className="muted">Memuat batch…</span> : !batches.length ? <span className="warn-text">Stok barang ini kosong.</span> : (
+            {batches === null ? <span className="muted">Memuat batch…</span> : !batches.length ? <span className="warn-text">Stok barang ini kosong. Catat barang masuk dulu.</span> : (
               <div className="list">
                 {batches.map((b) => (
                   <label key={b.id} className={'list-row' + (batchId === b.id ? ' picked' : '')}>
@@ -179,19 +339,34 @@ export function StockOutModal({ part: initialPart, batch: initialBatch, onClose,
           </Field>
         )}
         <div className="grid-2">
-          <Field label="Jenis" required>
-            <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-              {OUT_TYPES.map((t) => <option key={t} value={t}>{MOVE_LABEL[t]}</option>)}
-            </select>
-          </Field>
-          <Field label={'Jumlah' + (part ? ` (${part.unit})` : '')} required hint={batch ? `Maksimal ${num(batch.qty_remaining)}` : null}>
+          <Field label={'Jumlah' + (item ? ` (${item.unit})` : '')} required hint={batch ? `Maksimal ${num(batch.qty_remaining)}` : null}>
             <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" max={batch ? Number(batch.qty_remaining) : undefined} required />
           </Field>
+          {purpose === 'nopol' && (
+            <Field label="Harga jual per satuan (Rp)" required
+              hint={f.qty && f.sell !== '' ? `Masuk omzet ${rupiah(Number(f.qty) * Number(f.sell))}` : 'Terisi dari harga jual batch'}>
+              <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
+            </Field>
+          )}
         </div>
-        <Field label="Keterangan" required><input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Misalnya: pecah saat bongkar, retur ke Toko ABC" required /></Field>
+        <Field label="Keterangan" required={purpose !== 'nopol'}>
+          <input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} required={purpose !== 'nopol'}
+            placeholder={purpose === 'nopol' ? 'Opsional' : 'Misalnya: pecah saat bongkar, retur ke Toko ABC'} />
+        </Field>
       </form>
     </Modal>
   )
+}
+
+// Batalkan barang keluar yang salah input (barang kembali ke batchnya)
+export async function cancelStockOut(m, toast) {
+  const what = m.item_name ? `${num(Math.abs(m.qty))} ${m.unit || ''} ${m.item_name}` : `${num(Math.abs(m.qty))} barang`
+  const reason = window.prompt(`Batalkan barang keluar ${what}? Barang kembali ke stok.\n\nAlasan (opsional):`, '')
+  if (reason === null) return false
+  const { error } = await supabase.rpc('cancel_stock_out', { p_movement: m.movement_id || m.id, p_reason: reason || null })
+  if (error) { window.alert(errMsg(error)); return false }
+  toast('Barang keluar dibatalkan, stok kembali')
+  return true
 }
 
 // Ubah harga jual satu batch.
@@ -211,11 +386,11 @@ export function BatchPriceModal({ batch, unit, onClose, onSaved }) {
   }
   return (
     <Modal title={'Harga jual batch ' + (batch.batch_code || '')} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="batch-price-form" disabled={busy}>Simpan</button></>}>
+      footer={<><button type="button" className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="batch-price-form" disabled={busy}>Simpan</button></>}>
       <form id="batch-price-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <p className="muted small">Hanya batch ini yang berubah. Harga beli tidak bisa diubah. Estimasi yang sudah dibuat tetap memakai harga lamanya.</p>
-        <Field label={'Harga jual per ' + (unit || 'satuan')} required><NumberInput value={sell} onChange={setSell} required autoFocus /></Field>
+        <p className="muted small">Hanya batch ini yang berubah, untuk barang keluar berikutnya. Harga beli tidak bisa diubah.</p>
+        <Field label={'Harga jual per ' + (unit || 'satuan') + ' (Rp)'} required><NumberInput value={sell} onChange={setSell} required autoFocus /></Field>
       </form>
     </Modal>
   )

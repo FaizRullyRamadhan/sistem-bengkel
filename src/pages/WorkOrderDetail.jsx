@@ -9,7 +9,8 @@ import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast } from '../components/ui'
 import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
-import { WoBatchModal, WoServiceModal } from '../components/WoItemModals'
+import { WoServiceModal } from '../components/WoItemModals'
+import { StockOutModal, CategoryTag, cancelStockOut } from '../components/StockModals'
 import { PayBadge } from '../lib/finance'
 
 const FLOW = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
@@ -25,14 +26,13 @@ export default function WorkOrderDetail() {
   const [notesOpen, setNotesOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [related, setRelated] = useState({ parent: null, children: [] })
-  const [batchItem, setBatchItem] = useState(null)
   const [svcItem, setSvcItem] = useState(null) // {} = jasa baru
   const [invoices, setInvoices] = useState([])
   const nav = useNavigate()
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('work_orders')
-      .select(`${WO_SELECT}, work_order_items(*, batch:stock_batches(batch_code)), estimates!estimates_work_order_id_fkey(id, number, revision, status, total, is_latest, is_additional, notes, created_at)`)
+      .select(`${WO_SELECT}, work_order_items(*), estimates!estimates_work_order_id_fkey(id, number, revision, status, total, is_latest, is_additional, notes, created_at)`)
       .eq('id', id).single()
     if (error) return setError(errMsg(error))
     setW(data)
@@ -66,10 +66,7 @@ export default function WorkOrderDetail() {
   const closed = w.status === 'diambil' || w.status === 'batal'
   const activeInv = invoices.filter((x) => x.status !== 'batal')
   const invoiced = activeInv.some((x) => x.status === 'terbit' && x.kind !== 'own_risk')
-  const pickBatch = can(role, 'pickWoBatch') && w.status !== 'batal' && !invoiced
-  const returnStock = can(role, 'editStock') && w.status !== 'batal' && !invoiced
   const editSvc = can(role, 'editWoServices') && w.status !== 'batal' && !invoiced
-  const pendingParts = items.filter((i) => i.item_type === 'sparepart' && i.part_id && !i.stock_confirmed_at)
 
   async function makeInvoice() {
     setBusy(true); setError('')
@@ -81,24 +78,6 @@ export default function WorkOrderDetail() {
     if (error) return setError(errMsg(error))
     toast(ids.length > 1 ? `Draf invoice dibuat (${ids.length} SPK digabung)` : 'Draf invoice dibuat')
     nav('/invoice/' + data)
-  }
-
-  async function issueParts() {
-    setBusy(true); setError('')
-    const { data, error } = await supabase.rpc('issue_wo_parts', { p_wo: w.id })
-    setBusy(false)
-    if (error) return setError(errMsg(error))
-    toast(`${data} baris sparepart keluar dari stok`)
-    load()
-  }
-
-  async function returnItem(i) {
-    if (!window.confirm(`Kembalikan ${num(i.qty)} ${i.unit || ''} "${i.description}" ke stok?`)) return
-    setError('')
-    const { error } = await supabase.rpc('return_wo_item', { p_item: i.id })
-    if (error) return setError(errMsg(error))
-    toast('Sparepart dikembalikan ke stok')
-    load()
   }
 
   async function setStatus(status) {
@@ -248,9 +227,6 @@ export default function WorkOrderDetail() {
         <div className="section-head tight">
           <h3 className="section-title">Estimasi & pekerjaan</h3>
           <div className="row gap wrap">
-          {pickBatch && w.has_spk && pendingParts.length > 0 && w.status !== 'selesai' && (
-            <button className="btn btn-sm" disabled={busy} onClick={issueParts} title="Sparepart otomatis keluar saat work order Selesai. Tombol ini untuk mengeluarkan lebih awal.">Keluarkan sparepart dari stok</button>
-          )}
           {editSvc && <button className="btn btn-sm" onClick={() => setSvcItem({})}>+ Jasa</button>}
           {can(role, 'editEstimates') && !closed && (
             ests.length
@@ -259,9 +235,7 @@ export default function WorkOrderDetail() {
           )}
           </div>
         </div>
-        {pendingParts.length > 0 && w.status !== 'batal' && (
-          <p className="small muted">Sparepart keluar dari stok otomatis saat status diubah ke <b>Selesai</b>. Setiap sparepart harus sudah punya batch.</p>
-        )}
+        <p className="small muted">Isi estimasi dipakai untuk tagihan (invoice). Stok gudang dicatat terpisah di bagian Barang dari gudang.</p>
         {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
           <div key={g.key} className="wo-group">
             <div className="wo-group-head">
@@ -276,24 +250,19 @@ export default function WorkOrderDetail() {
             {g.items.length > 0 && (
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Keterangan</th><th>Stok</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th><th /></tr></thead>
+                  <thead><tr><th>Keterangan</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th><th /></tr></thead>
                   <tbody>
                     {g.items.map((i) => (
                       <tr key={i.id}>
                         <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
-                        <td className="small nowrap"><StockState i={i} /></td>
                         <td className="r">{num(i.qty)} {i.unit || ''}</td><td className="r">{rupiah(i.unit_price)}</td>
                         <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
                         <td className="r nowrap">
-                          {i.item_type === 'sparepart' && i.part_id && !i.stock_confirmed_at && pickBatch &&
-                            <button className="btn btn-sm" onClick={() => setBatchItem(i)}>{i.batch_id ? 'Ganti batch' : 'Pilih batch'}</button>}
-                          {i.stock_confirmed_at && returnStock &&
-                            <button className="btn btn-sm" onClick={() => returnItem(i)}>Kembalikan ke stok</button>}
                           {i.item_type === 'jasa' && editSvc && <button className="btn btn-sm" onClick={() => setSvcItem(i)}>Ubah</button>}
                         </td>
                       </tr>
                     ))}
-                    <tr className="sub"><td colSpan={5} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td><td /></tr>
+                    <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td><td /></tr>
                   </tbody>
                 </table>
               </div>
@@ -310,6 +279,8 @@ export default function WorkOrderDetail() {
         )}
       </div>
 
+      <WoStock w={w} />
+
       <div className="card">
         <h3 className="section-title">Waktu</h3>
         <dl className="dl">
@@ -321,7 +292,6 @@ export default function WorkOrderDetail() {
       </div>
 
       {spkOpen && <SpkModal w={w} onClose={() => setSpkOpen(false)} onSaved={() => { setSpkOpen(false); setError(''); toast('SPK disimpan'); load() }} />}
-      {batchItem && <WoBatchModal item={batchItem} branchId={w.branch_id} onClose={() => setBatchItem(null)} onSaved={() => { setBatchItem(null); load() }} />}
       {svcItem && <WoServiceModal woId={w.id} item={svcItem.id ? svcItem : null} onClose={() => setSvcItem(null)} onSaved={() => { setSvcItem(null); load() }} />}
       {notesOpen && <NotesModal w={w} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
     </div>
@@ -431,11 +401,67 @@ function groupItems(items, ests) {
   return groups
 }
 
-function StockState({ i }) {
-  if (i.item_type !== 'sparepart') return null
-  if (!i.part_id) return <span className="muted">di luar katalog</span>
-  if (i.stock_confirmed_at && !i.stock_movement_id) return <span className="muted">✓ Sebelum stok dicatat</span>
-  if (i.stock_confirmed_at) return <span className="stock-ok">✓ Keluar · {i.batch?.batch_code || 'batch'}</span>
-  if (i.batch_id) return <span className="muted">{i.batch?.batch_code || 'Batch dipilih'} · belum keluar</span>
-  return <span className="warn-text">Belum pilih batch</span>
+// Sparepart & material yang dikeluarkan Gudang ke work order ini (masuk omzet & laba).
+function WoStock({ w }) {
+  const { role, branch } = useAuth()
+  const toast = useToast()
+  const [rows, setRows] = useState(null)
+  const [out, setOut] = useState(false)
+  const see = can(role, 'viewStock')
+  const load = useCallback(async () => {
+    const { data } = await supabase.rpc('wo_stock_issues', { p_wo: w.id })
+    setRows(data || [])
+  }, [w.id])
+  useEffect(() => { if (see) load() }, [load, see])
+  if (!see) return null
+
+  const edit = can(role, 'editStock') && w.status !== 'batal'
+  const active = (rows || []).filter((r) => !r.cancelled_at)
+  const jual = (cat) => active.filter((r) => r.category === cat).reduce((s, r) => s + Number(r.qty) * Number(r.unit_sell_price || 0), 0)
+  const modal = active.reduce((s, r) => s + Number(r.qty) * Number(r.unit_buy_price || 0), 0)
+  const total = jual('sparepart') + jual('material')
+  async function cancel(r) { if (await cancelStockOut(r, toast)) load() }
+
+  return (
+    <div className="card">
+      <div className="section-head tight">
+        <h3 className="section-title">Barang dari gudang</h3>
+        {edit && <button className="btn btn-primary btn-sm" onClick={() => setOut(true)}>− Keluarkan barang ke nopol ini</button>}
+      </div>
+      <p className="small muted">Sparepart & material yang dicatat keluar oleh Gudang untuk kendaraan ini. Nilainya (harga jual gudang) masuk omzet & laba.</p>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada barang gudang yang keluar ke nopol ini.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Tanggal</th><th>Barang</th><th>Batch</th><th className="r">Qty</th><th className="r">Harga jual</th><th className="r">Jumlah</th>{edit && <th />}</tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.movement_id} className={r.cancelled_at ? 'inactive' : ''}>
+                  <td className="nowrap">{tanggal(r.created_at)}</td>
+                  <td><CategoryTag category={r.category} /> {r.item_name}{r.cancelled_at && <> <span className="badge badge-st-batal">Dibatalkan</span></>}</td>
+                  <td className="nowrap small">{r.batch_code || '–'}</td>
+                  <td className="r nowrap">{num(r.qty)} {r.unit}</td>
+                  <td className="r nowrap">{rupiah(r.unit_sell_price)}</td>
+                  <td className="r nowrap">{rupiah(Number(r.qty) * Number(r.unit_sell_price || 0))}</td>
+                  {edit && <td className="r">{!r.cancelled_at && <button className="btn btn-sm" onClick={() => cancel(r)}>Batalkan</button>}</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {active.length > 0 && (
+        <div className="totals">
+          <div><span>Sparepart</span><span>{rupiah(jual('sparepart'))}</span></div>
+          <div><span>Material</span><span>{rupiah(jual('material'))}</span></div>
+          <div className="grand"><span>Total barang gudang</span><span>{rupiah(total)}</span></div>
+          {can(role, 'viewBuyPrice') && <span className="muted small r">Modal {rupiah(modal)} · laba barang {rupiah(total - modal)}</span>}
+        </div>
+      )}
+      {out && (
+        <StockOutModal branchId={branch.id}
+          wo={{ work_order_id: w.id, number: w.number, plate_number: w.vehicle?.plate_number, status: w.status, customer_name: w.customer?.name }}
+          onClose={() => setOut(false)} onSaved={() => { setOut(false); load() }} />
+      )}
+    </div>
+  )
 }

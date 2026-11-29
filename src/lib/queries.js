@@ -40,13 +40,6 @@ export async function fetchMechanics(branchId) {
   return data || []
 }
 
-export async function fetchStockMap(branchId) {
-  const { data } = await supabase.rpc('get_part_stock', branchId ? { p_branch: branchId } : {})
-  const map = {}
-  for (const r of data || []) map[r.part_id] = Number(r.qty)
-  return map
-}
-
 // Cari perusahaan asuransi berdasarkan nama; jika belum ada, dibuat otomatis (jenis "asuransi").
 export async function resolveInsurer(name) {
   const n = (name || '').trim()

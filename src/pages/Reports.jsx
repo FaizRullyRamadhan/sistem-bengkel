@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { WO_STATUS } from '../lib/roles'
 import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, daysUntil } from '../lib/finance'
-import { PageHead, Empty, Loading } from '../components/ui'
+import { PageHead, Empty, Loading, ErrorBox } from '../components/ui'
+import { CategoryTag } from '../components/StockModals'
 import { invoiceTitle, INV_KIND } from './Invoices'
 
 // Simpan tabel sebagai CSV (dibuka di Excel). Pemisah ; supaya cocok dengan Excel berbahasa Indonesia.
@@ -28,7 +30,7 @@ export default function Reports() {
   const tab = params.get('tab') || 'omzet'
   return (
     <div>
-      <PageHead title="Laporan" sub="Omzet & laba dari invoice yang sudah terbit (tanpa PPN)" />
+      <PageHead title="Laporan" sub="Omzet & laba per kendaraan, piutang, hutang supplier, dan stok gudang" />
       <div className="seg">
         {[['omzet', 'Omzet & laba'], ['piutang', 'Piutang'], ['hutang', 'Hutang supplier'], ['stok', 'Stok']].map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setParams({ tab: k })}>{l}</button>
@@ -44,59 +46,52 @@ export default function Reports() {
   )
 }
 
-// Omzet per invoice: sparepart + jasa - diskon + lain-lain. Invoice own risk hanya menambah "lain-lain"-nya,
-// karena nilai own risk sudah termasuk di tagihan asuransinya (tidak dihitung dua kali).
-export function invoiceRevenue(i) {
-  const main = i.kind !== 'own_risk'
-  const parts = main ? Number(i.subtotal_parts) : 0
-  const jasa = main ? Number(i.subtotal_services) : 0
-  const disc = main ? Number(i.discount) : 0
-  const other = Number(i.other_amount)
-  const omzet = parts + jasa - disc + other
-  const hpp = Number(i.cost_of_parts || 0)
-  return { parts, jasa, disc, other, omzet, hpp, laba: omzet - hpp, ppn: Number(i.ppn_amount) }
-}
+const monthLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 
+// Omzet & laba per kendaraan (work order) yang selesai di periode:
+//   jasa dari work order + sparepart & material yang dikeluarkan gudang ke nopol itu (harga jual gudang).
+//   Laba kotor = omzet - harga beli barang gudang tersebut.
 function Revenue() {
   const { branch } = useAuth()
   const [from, setFrom] = useState(firstOfMonth())
   const [to, setTo] = useState(today())
-  const [group, setGroup] = useState('hari')
+  const [group, setGroup] = useState('nopol')
   const [rows, setRows] = useState(null)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    setRows(null)
-    supabase.from('invoices')
-      .select('id, number, kind, invoice_date, bill_to_name, plate_number, external_billing, status, subtotal_parts, subtotal_services, discount, other_amount, own_risk_amount, cost_of_parts, ppn_amount, total')
-      .eq('branch_id', branch.id).eq('status', 'terbit').gte('invoice_date', from).lte('invoice_date', to)
-      .order('invoice_date').limit(5000)
-      .then(({ data }) => setRows(data || []))
+    setRows(null); setError('')
+    supabase.rpc('report_omzet', { p_from: from, p_to: to, p_branch: branch.id }).then(({ data, error }) => {
+      if (error) setError(errMsg(error))
+      setRows((data || []).map((r) => {
+        const x = { ...r, jasa: Number(r.jasa), sparepart: Number(r.sparepart), material: Number(r.material) }
+        x.omzet = x.jasa + x.sparepart + x.material
+        x.modal = Number(r.modal_sparepart) + Number(r.modal_material)
+        x.laba = x.omzet - x.modal
+        return x
+      }))
+    })
   }, [branch.id, from, to])
 
   const data = useMemo(() => {
     if (!rows) return null
-    const sum = { parts: 0, jasa: 0, disc: 0, other: 0, omzet: 0, hpp: 0, laba: 0, ppn: 0, n: 0 }
+    const done = rows.filter((r) => r.done_date)
+    const wip = rows.filter((r) => !r.done_date)
+    const F = ['jasa', 'sparepart', 'material', 'omzet', 'modal', 'laba']
+    const sum = { n: 0 }; F.forEach((f) => { sum[f] = 0 })
     const per = {}
-    for (const i of rows) {
-      const r = invoiceRevenue(i)
-      const k = group === 'bulan' ? i.invoice_date.slice(0, 7) : i.invoice_date
-      const p = (per[k] ||= { key: k, parts: 0, jasa: 0, disc: 0, other: 0, omzet: 0, hpp: 0, laba: 0, ppn: 0, n: 0 })
-      for (const t of [sum, p]) { for (const f of ['parts', 'jasa', 'disc', 'other', 'omzet', 'hpp', 'laba', 'ppn']) t[f] += r[f]; if (i.kind !== 'own_risk') t.n += 1 }
+    for (const r of done) {
+      const k = group === 'bulan' ? r.done_date.slice(0, 7) : r.done_date
+      const p = (per[k] ||= { key: k, n: 0, ...Object.fromEntries(F.map((f) => [f, 0])) })
+      for (const t of [sum, p]) { F.forEach((f) => { t[f] += r[f] }); t.n += 1 }
     }
-    return { sum, per: Object.values(per) }
+    return { done, wip, sum, per: Object.values(per) }
   }, [rows, group])
-
-  const label = (k) => (group === 'bulan'
-    ? new Date(k + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
-    : tanggal(k))
 
   function exportCsv() {
     downloadCsv(`omzet_${from}_${to}.csv`,
-      ['Tanggal', 'No. Invoice', 'Jenis', 'Ditagihkan ke', 'No. Polisi', 'Sparepart', 'Jasa', 'Diskon', 'Lain-lain', 'Omzet', 'HPP sparepart', 'Laba kotor', 'PPN', 'Total tagihan'],
-      rows.map((i) => {
-        const r = invoiceRevenue(i)
-        return [i.invoice_date, invoiceTitle(i), INV_KIND[i.kind], i.bill_to_name, i.plate_number, r.parts, r.jasa, r.disc, r.other, r.omzet, r.hpp, r.laba, r.ppn, Number(i.total)]
-      }))
+      ['Tanggal selesai', 'No. Polisi', 'No. WO', 'No. SPK', 'Pelanggan', 'Asuransi', 'Jasa', 'Sparepart', 'Material', 'Omzet', 'Modal barang', 'Laba kotor'],
+      data.done.map((r) => [r.done_date, r.plate_number, r.wo_number, r.spk_number, r.customer_name, r.insurer_name, r.jasa, r.sparepart, r.material, r.omzet, r.modal, r.laba]))
   }
 
   return (
@@ -105,40 +100,75 @@ function Revenue() {
         <label className="row gap small">Dari <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="row gap small">Sampai <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         <div className="seg seg-sm">
+          <button className={group === 'nopol' ? 'on' : ''} onClick={() => setGroup('nopol')}>Per kendaraan</button>
           <button className={group === 'hari' ? 'on' : ''} onClick={() => setGroup('hari')}>Per hari</button>
           <button className={group === 'bulan' ? 'on' : ''} onClick={() => setGroup('bulan')}>Per bulan</button>
         </div>
-        {rows?.length > 0 && <button className="btn btn-sm" onClick={exportCsv}>Unduh CSV (Excel)</button>}
+        {data?.done.length > 0 && <button className="btn btn-sm" onClick={exportCsv}>Unduh CSV (Excel)</button>}
       </div>
+      <ErrorBox error={error} />
       {!data ? <Loading /> : (
         <>
-          <div className="stat-row stat-row-4">
-            <div className="stat"><b className="stat-money">{rupiah(data.sum.omzet)}</b><span>Omzet ({data.sum.n} invoice)</span></div>
-            <div className="stat"><b className="stat-money">{rupiah(data.sum.parts)}</b><span>Sparepart</span></div>
-            <div className="stat"><b className="stat-money">{rupiah(data.sum.jasa)}</b><span>Jasa</span></div>
+          <div className="stat-row stat-row-3">
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.omzet)}</b><span>Omzet ({data.sum.n} kendaraan selesai)</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.modal)}</b><span>Modal barang gudang</span></div>
             <div className="stat stat-spk"><b className="stat-money">{rupiah(data.sum.laba)}</b><span>Laba kotor</span></div>
           </div>
+          <div className="stat-row stat-row-3">
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.jasa)}</b><span>Jasa</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.sparepart)}</b><span>Sparepart (gudang)</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.material)}</b><span>Material (gudang)</span></div>
+          </div>
           <p className="small muted">
-            Omzet = sparepart + jasa − diskon ({rupiah(data.sum.disc)}) + lain-lain ({rupiah(data.sum.other)}). Laba kotor = omzet − harga beli
-            sparepart dari batch yang dipakai ({rupiah(data.sum.hpp)}). PPN keluaran {rupiah(data.sum.ppn)} tidak termasuk omzet.
-            Tagihan asuransi + own risk dihitung sekali.
+            Omzet dihitung saat work order <b>Selesai</b>: jasa dari work order + sparepart & material yang dikeluarkan Gudang ke nopol itu
+            (harga jual gudang). Laba kotor = omzet − harga beli barang tersebut. Tanpa PPN.
           </p>
-          {!data.per.length ? <Empty>Belum ada invoice terbit di periode ini.</Empty> : (
+          {!data.done.length ? <Empty>Belum ada kendaraan selesai di periode ini.</Empty> : group === 'nopol' ? (
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>{group === 'bulan' ? 'Bulan' : 'Tanggal'}</th><th className="r">Invoice</th><th className="r">Sparepart</th><th className="r">Jasa</th><th className="r">Diskon</th><th className="r">Lain-lain</th><th className="r">Omzet</th><th className="r">Laba kotor</th></tr></thead>
+                <thead><tr><th>Selesai</th><th>Kendaraan</th><th className="r">Jasa</th><th className="r">Sparepart</th><th className="r">Material</th><th className="r">Omzet</th><th className="r">Laba</th></tr></thead>
+                <tbody>
+                  {data.done.map((r) => (
+                    <tr key={r.work_order_id}>
+                      <td className="nowrap">{tanggal(r.done_date)}</td>
+                      <td><Link to={'/work-order/' + r.work_order_id}><b className="plate">{r.plate_number}</b></Link>
+                        <div className="small muted">{r.insurer_name || r.customer_name}</div></td>
+                      <td className="r nowrap">{rupiah(r.jasa)}</td><td className="r nowrap">{rupiah(r.sparepart)}</td><td className="r nowrap">{rupiah(r.material)}</td>
+                      <td className="r nowrap"><b>{rupiah(r.omzet)}</b></td><td className="r nowrap">{rupiah(r.laba)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead><tr><th>{group === 'bulan' ? 'Bulan' : 'Tanggal'}</th><th className="r">Kendaraan</th><th className="r">Jasa</th><th className="r">Sparepart</th><th className="r">Material</th><th className="r">Omzet</th><th className="r">Laba kotor</th></tr></thead>
                 <tbody>
                   {data.per.map((p) => (
                     <tr key={p.key}>
-                      <td className="nowrap">{label(p.key)}</td><td className="r">{p.n}</td>
-                      <td className="r nowrap">{rupiah(p.parts)}</td><td className="r nowrap">{rupiah(p.jasa)}</td>
-                      <td className="r nowrap">{p.disc ? '− ' + rupiah(p.disc) : '–'}</td><td className="r nowrap">{p.other ? rupiah(p.other) : '–'}</td>
+                      <td className="nowrap">{group === 'bulan' ? monthLabel(p.key) : tanggal(p.key)}</td><td className="r">{p.n}</td>
+                      <td className="r nowrap">{rupiah(p.jasa)}</td><td className="r nowrap">{rupiah(p.sparepart)}</td><td className="r nowrap">{rupiah(p.material)}</td>
                       <td className="r nowrap"><b>{rupiah(p.omzet)}</b></td><td className="r nowrap">{rupiah(p.laba)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+          )}
+          {data.wip.length > 0 && (
+            <>
+              <h3 className="section-title mt">Masih dikerjakan (belum masuk omzet)</h3>
+              <p className="small muted">Kendaraan ini sudah menerima barang dari gudang. Nilainya masuk omzet saat work order Selesai.</p>
+              <div className="list">
+                {data.wip.map((r) => (
+                  <Link key={r.work_order_id} to={'/work-order/' + r.work_order_id} className="list-row">
+                    <div className="grow"><b className="plate">{r.plate_number}</b> <span className="muted small">{r.wo_number} · {WO_STATUS[r.status]}</span></div>
+                    <span className="small muted nowrap">barang {rupiah(r.sparepart + r.material)}</span>
+                  </Link>
+                ))}
+              </div>
+            </>
           )}
         </>
       )}
@@ -151,13 +181,16 @@ const BUCKETS = [['0–30 hari', 0, 30], ['31–60 hari', 31, 60], ['61–90 har
 function Receivables() {
   const { branch } = useAuth()
   const [rows, setRows] = useState(null)
+  const [unbilled, setUnbilled] = useState([])
   const [bucket, setBucket] = useState(null)
   useEffect(() => {
     supabase.from('invoices').select('id, number, kind, status, external_billing, bill_to_name, plate_number, invoice_date, due_date, total, paid_amount, pay_status')
       .eq('branch_id', branch.id).eq('status', 'terbit').neq('pay_status', 'lunas').order('invoice_date').limit(5000)
       .then(({ data }) => setRows((data || []).map((r) => ({ ...r, sisa: Number(r.total) - Number(r.paid_amount), age: -daysUntil(r.invoice_date) }))))
+    supabase.rpc('unbilled_work_orders', { p_branch: branch.id }).then(({ data }) => setUnbilled(data || []))
   }, [branch.id])
   if (!rows) return <Loading />
+  const unbilledTotal = unbilled.reduce((s, r) => s + Number(r.amount), 0)
 
   const total = rows.reduce((s, r) => s + r.sisa, 0)
   const late = rows.filter((r) => r.due_date && daysUntil(r.due_date) < 0)
@@ -168,10 +201,36 @@ function Receivables() {
   return (
     <div>
       <div className="stat-row stat-row-3">
-        <div className="stat"><b className="stat-money">{rupiah(total)}</b><span>Total piutang ({rows.length} invoice)</span></div>
+        <div className="stat"><b className="stat-money">{rupiah(total)}</b><span>Piutang invoice terbit ({rows.length})</span></div>
         <div className={'stat' + (late.length ? ' stat-late' : '')}><b className="stat-money">{rupiah(late.reduce((s, r) => s + r.sisa, 0))}</b><span>Lewat jatuh tempo ({late.length})</span></div>
-        <div className="stat"><b>{Object.keys(byCust).length}</b><span>Pelanggan / asuransi</span></div>
+        <div className={'stat' + (unbilled.length ? ' stat-nospk' : '')}><b className="stat-money">{rupiah(unbilledTotal)}</b><span>Selesai, belum ditagih ({unbilled.length})</span></div>
       </div>
+
+      {unbilled.length > 0 && (
+        <>
+          <h3 className="section-title">Sudah selesai, belum ditagih</h3>
+          <p className="small muted">Kendaraan ini sudah Selesai tetapi invoicenya belum terbit, jadi belum tercatat sebagai piutang. Nilai sebelum PPN, dari estimasi.</p>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>No. Polisi</th><th>Pelanggan</th><th>Selesai</th><th className="r">Nilai</th><th /></tr></thead>
+              <tbody>
+                {unbilled.map((r) => (
+                  <tr key={r.work_order_id}>
+                    <td className="nowrap"><Link to={'/work-order/' + r.work_order_id}><b className="plate">{r.plate_number}</b></Link><div className="small muted">{r.spk_number ? 'SPK ' + r.spk_number : r.number}</div></td>
+                    <td>{r.insurer_name ? <>{r.insurer_name}<div className="small muted">{r.customer_name}</div></> : r.customer_name}</td>
+                    <td className="nowrap">{tanggal(r.finished_at)}</td>
+                    <td className="r nowrap">{rupiah(r.amount)}</td>
+                    <td className="r nowrap">{r.draft_invoice_id
+                      ? <Link className="btn btn-sm" to={'/invoice/' + r.draft_invoice_id}>Lanjutkan draf invoice</Link>
+                      : <Link className="btn btn-sm" to={'/work-order/' + r.work_order_id}>Buat invoice</Link>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3 className="section-title mt">Invoice belum lunas</h3>
+        </>
+      )}
       <h3 className="section-title">Umur piutang (sejak tanggal invoice)</h3>
       <div className="stat-row stat-row-4">
         {BUCKETS.map(([l, a, b], i) => {
@@ -189,7 +248,7 @@ function Receivables() {
           ['No. Invoice', 'Jenis', 'Ditagihkan ke', 'No. Polisi', 'Tanggal', 'Jatuh tempo', 'Umur (hari)', 'Total', 'Dibayar', 'Sisa'],
           rows.map((r) => [invoiceTitle(r), INV_KIND[r.kind], r.bill_to_name, r.plate_number, r.invoice_date, r.due_date, r.age, Number(r.total), Number(r.paid_amount), r.sisa]))}>Unduh CSV (Excel)</button>}
       </div>
-      {!shown.length ? <Empty>Tidak ada piutang.</Empty> : (
+      {!shown.length ? <Empty>Tidak ada invoice yang belum lunas.</Empty> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>No.</th><th>Ditagihkan ke</th><th>No. Polisi</th><th>Tanggal</th><th>Jatuh tempo</th><th className="r">Umur</th><th className="r">Sisa</th><th>Status</th></tr></thead>
@@ -206,7 +265,7 @@ function Receivables() {
           </table>
         </div>
       )}
-      <h3 className="section-title mt">Piutang per pelanggan</h3>
+      {Object.keys(byCust).length > 0 && <h3 className="section-title mt">Piutang per pelanggan</h3>}
       <div className="list">
         {Object.entries(byCust).sort((a, b) => b[1] - a[1]).map(([n, v]) => (
           <div key={n} className="list-row"><span className="grow">{n}</span><b>{rupiah(v)}</b></div>
@@ -268,23 +327,26 @@ function StockSummary() {
   const [d, setD] = useState(null)
   useEffect(() => {
     Promise.all([
-      supabase.from('parts').select('id, code, name, unit, min_stock').eq('is_active', true).limit(5000),
-      supabase.from('stock_batches').select('part_id, qty_remaining, buy_price, sell_price').eq('branch_id', branch.id).gt('qty_remaining', 0),
-      supabase.from('stock_movements').select('part_id, created_at').eq('branch_id', branch.id).eq('movement_type', 'keluar_work_order')
-        .gte('created_at', new Date(Date.now() - 90 * 86400000).toISOString()),
+      supabase.from('stock_items').select('id, code, name, category, unit, min_stock').eq('is_active', true).limit(5000),
+      supabase.from('stock_batches').select('item_id, qty_remaining, buy_price, sell_price').eq('branch_id', branch.id).gt('qty_remaining', 0),
+      supabase.from('stock_movements').select('item_id').eq('branch_id', branch.id).lt('qty', 0).is('cancelled_at', null)
+        .in('movement_type', ['keluar_work_order']).gte('created_at', new Date(Date.now() - 90 * 86400000).toISOString()).limit(10000),
     ]).then(([p, b, m]) => {
       const agg = {}
       for (const x of b.data || []) {
-        const a = (agg[x.part_id] ||= { qty: 0, buy: 0, sell: 0 })
+        const a = (agg[x.item_id] ||= { qty: 0, buy: 0, sell: 0 })
         a.qty += Number(x.qty_remaining); a.buy += Number(x.qty_remaining) * Number(x.buy_price); a.sell += Number(x.qty_remaining) * Number(x.sell_price)
       }
-      const used = new Set((m.data || []).map((x) => x.part_id))
-      const parts = p.data || []
+      const used = new Set((m.data || []).map((x) => x.item_id))
+      const items = p.data || []
+      const byCat = { sparepart: 0, material: 0 }
+      for (const x of items) byCat[x.category] = (byCat[x.category] || 0) + (agg[x.id]?.buy || 0)
       setD({
         value: Object.values(agg).reduce((s, a) => s + a.buy, 0),
         sellValue: Object.values(agg).reduce((s, a) => s + a.sell, 0),
-        low: parts.filter((x) => Number(x.min_stock) > 0 && (agg[x.id]?.qty || 0) <= Number(x.min_stock)),
-        slow: parts.filter((x) => agg[x.id]?.qty > 0 && !used.has(x.id)).map((x) => ({ ...x, ...agg[x.id] })).sort((a, b) => b.buy - a.buy),
+        byCat,
+        low: items.filter((x) => Number(x.min_stock) > 0 && (agg[x.id]?.qty || 0) <= Number(x.min_stock)),
+        slow: items.filter((x) => agg[x.id]?.qty > 0 && !used.has(x.id)).map((x) => ({ ...x, ...agg[x.id] })).sort((a, b) => b.buy - a.buy),
       })
     })
   }, [branch.id])
@@ -296,15 +358,19 @@ function StockSummary() {
         <div className="stat"><b className="stat-money">{rupiah(d.sellValue)}</b><span>Nilai stok (harga jual)</span></div>
         <Link to="/stok?filter=minimum" className="stat stat-nospk"><b>{d.low.length}</b><span>Di bawah stok minimum →</span></Link>
       </div>
+      <div className="stat-row stat-row-3">
+        <Link to="/stok?kategori=sparepart" className="stat"><b className="stat-money">{rupiah(d.byCat.sparepart)}</b><span>Stok sparepart (harga beli) →</span></Link>
+        <Link to="/stok?kategori=material" className="stat"><b className="stat-money">{rupiah(d.byCat.material)}</b><span>Stok material (harga beli) →</span></Link>
+      </div>
       <h3 className="section-title">Barang lambat laku</h3>
-      <p className="small muted">Ada stok, tetapi tidak dipakai di work order dalam 90 hari terakhir.</p>
+      <p className="small muted">Ada stok, tetapi tidak keluar ke nopol mana pun dalam 90 hari terakhir.</p>
       {!d.slow.length ? <Empty>Tidak ada barang lambat laku.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Kode</th><th>Nama</th><th className="r">Stok</th><th className="r">Nilai (harga beli)</th></tr></thead>
+            <thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th className="r">Stok</th><th className="r">Nilai (harga beli)</th></tr></thead>
             <tbody>
               {d.slow.map((x) => (
-                <tr key={x.id}><td>{x.code}</td><td><Link to={'/stok/' + x.id}>{x.name}</Link></td><td className="r">{num(x.qty)} {x.unit}</td><td className="r nowrap">{rupiah(x.buy)}</td></tr>
+                <tr key={x.id}><td>{x.code}</td><td><Link to={'/stok/' + x.id}>{x.name}</Link></td><td><CategoryTag category={x.category} /></td><td className="r">{num(x.qty)} {x.unit}</td><td className="r nowrap">{rupiah(x.buy)}</td></tr>
               ))}
             </tbody>
           </table>

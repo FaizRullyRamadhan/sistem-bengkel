@@ -42,7 +42,7 @@ export default function Purchases() {
 
   return (
     <div>
-      <PageHead title="Pembelian & Hutang" sub="Nota pembelian dari supplier. Barangnya otomatis masuk stok sebagai batch baru.">
+      <PageHead title="Pembelian & Hutang" sub="Nota pembelian dari supplier. Barangnya otomatis masuk gudang sebagai batch baru.">
         <Link className="btn" to="/supplier">Supplier</Link>
         {can(role, 'editPurchases') && <Link className="btn btn-primary" to="/pembelian/baru">+ Pembelian</Link>}
       </PageHead>

@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { terbilang } from '../lib/terbilang'
 import { Loading } from '../components/ui'
-import { INVOICE_SELECT } from './InvoiceEdit'
+import { fetchInvoice } from './InvoiceEdit'
 
 const rp2 = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // "SPK2616840" tetap, "2616840" menjadi "SPK 2616840"
@@ -21,7 +21,7 @@ export default function InvoicePrint() {
   const [show, setShow] = useState([])
 
   useEffect(() => {
-    supabase.from('invoices').select(INVOICE_SELECT).eq('id', id).single().then(async ({ data }) => {
+    fetchInvoice(id).then(async ({ data }) => {
       if (!data) return
       setInv(data); setSignerId(data.signer_id || ''); setShow(data.extra_show || [])
       const [b, s, d] = await Promise.all([
