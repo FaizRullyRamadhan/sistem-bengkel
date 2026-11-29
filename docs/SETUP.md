@@ -37,8 +37,9 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`013_jasa_omzet.sql`](../supabase/migrations/013_jasa_omzet.sql), lalu
    [`014_pindahkan_jasa_manual.sql`](../supabase/migrations/014_pindahkan_jasa_manual.sql), lalu
    [`015_hak_akses_peran.sql`](../supabase/migrations/015_hak_akses_peran.sql),
-   [`016_estimasi_selesai_dan_ubah_data.sql`](../supabase/migrations/016_estimasi_selesai_dan_ubah_data.sql), lalu
-   [`017_harga_beli_opsional_dan_rincian_laporan.sql`](../supabase/migrations/017_harga_beli_opsional_dan_rincian_laporan.sql).
+   [`016_estimasi_selesai_dan_ubah_data.sql`](../supabase/migrations/016_estimasi_selesai_dan_ubah_data.sql),
+   [`017_harga_beli_opsional_dan_rincian_laporan.sql`](../supabase/migrations/017_harga_beli_opsional_dan_rincian_laporan.sql), lalu
+   [`018_daftar_akun_khusus_developer.sql`](../supabase/migrations/018_daftar_akun_khusus_developer.sql).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.
@@ -64,7 +65,7 @@ Setelah berhasil, di menu **Table Editor** akan terlihat tabel seperti `customer
 ### Akun Developer (pengelola akun pengguna)
 
 Sejak `012`, hanya peran **Developer** yang bisa membuat akun baru dan mengubah peran / cabang / status aktif pengguna.
-Developer juga punya semua akses Pemilik. Pemilik hanya bisa melihat daftar pengguna.
+Developer juga punya semua akses Pemilik. Sejak `018`, daftar akun pengguna hanya bisa dilihat Developer; Pemilik dan peran lain hanya melihat akunnya sendiri (di **Pengaturan**, Pemilik hanya melihat tab **Cabang**).
 
 Untuk menjadikan sebuah akun Developer (cukup sekali, setelah `012` dijalankan):
 
@@ -187,15 +188,15 @@ Keterangan: **ubah** = bisa menambah & mengubah, **lihat** = hanya melihat, ✓ 
 | Pengaturan Invoice: rekening bank & penandatangan | ubah | ubah | ubah | – | ubah | – |
 | Daftar mekanik (tambah, ubah nama & HP, nonaktifkan) | ubah | ubah | ubah | – | – | – |
 | Pengaturan cabang | ✓ | ✓ | – | – | – | – |
-| Akun pengguna (tambah, ubah peran, nonaktifkan) | ubah | lihat | – | – | – | – |
+| Akun pengguna (lihat daftar, tambah, ubah peran, nonaktifkan) | ubah | – | – | – | – | – |
 
 Catatan:
-- Developer punya semua akses Pemilik, ditambah satu-satunya yang bisa mengelola akun pengguna.
+- Developer punya semua akses Pemilik, ditambah satu-satunya yang bisa melihat daftar akun dan mengelola akun pengguna.
 - Tidak ada peran login "Mekanik". Mekanik hanya daftar nama yang dipilih di work order.
 - Gudang bisa melihat no. polisi dan data kendaraan, tetapi tidak bisa melihat nama, HP, dan alamat pelanggan.
 - Admin bisa melihat daftar barang gudang, sisa stok, dan harga jual, tetapi tidak bisa melihat harga beli / modal. Admin membuka Supplier dari menu **Supplier**.
 - Kepala Bengkel bisa menambah barang gudang baru saat barang masuk, tetapi tidak bisa mengubah data barang yang sudah ada (nama, stok minimum) atau harga jual batch.
-- Gudang mengisi harga beli saat barang masuk. Setelah itu harga beli hanya bisa diubah Pemilik, Kepala Bengkel, atau Finance (Gudang → buka barang → **Ubah harga**). Modal barang yang sudah keluar dari batch itu ikut diperbarui; nota pembelian, hutang supplier, dan invoice yang sudah terbit tidak berubah.
+- Gudang boleh mengisi harga beli saat barang masuk (boleh dikosongkan, nanti diisi Finance). Setelah itu harga beli hanya bisa diisi / diubah Pemilik, Kepala Bengkel, atau Finance (Gudang → buka barang → **Ubah harga**). Modal barang yang sudah keluar dari batch itu ikut diperbarui; nota pembelian, hutang supplier, dan invoice yang sudah terbit tidak berubah.
 - Finance hanya bisa menambah barang gudang baru saat mencatat pembelian.
 - Kendaraan yang work order-nya sudah **Selesai** (menunggu diambil) tidak muncul saat membuat estimasi baru dan tidak bisa dibuatkan estimasi. Setelah kendaraan **Diambil**, estimasi baru bisa dibuat lagi. Jika masih ada pekerjaan, ubah status work order-nya kembali ke **Dikerjakan**.
 - Daftar Estimasi menyembunyikan kendaraan yang sudah Selesai / Diambil. Centang **Tampilkan kendaraan yang sudah selesai** untuk melihatnya.

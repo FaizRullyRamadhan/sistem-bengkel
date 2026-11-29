@@ -494,7 +494,7 @@ function WoJasa({ w }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <td>{r.description}<div className="small muted">{[tanggal(r.created_at), r.creator?.full_name, r.notes].filter(Boolean).join(' · ')}</div></td>
+                  <td>{r.description}<div className="small muted">{[tanggal(r.created_at), r.creator_name, r.notes].filter(Boolean).join(' · ')}</div></td>
                   <td className="r">{num(r.qty)}</td>
                   <td className="r nowrap">{rupiah(r.unit_price)}</td>
                   <td className="r nowrap">{rupiah(r.amount)}</td>

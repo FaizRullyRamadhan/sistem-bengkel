@@ -6,8 +6,8 @@ import { WoSearch } from './StockModals'
 
 // Jasa per nopol yang dihitung ke omzet. Diinput Finance (juga Pemilik / Kepala Bengkel),
 // terpisah dari jasa di estimasi (estimasi hanya untuk tagihan).
-export const JASA_SELECT = `*, wo:work_orders(id, number, status, spk_number, finished_at, vehicle:vehicles(plate_number, brand, model)),
-  creator:profiles!wo_jasa_created_by_fkey(full_name)`
+// creator_name: nama pencatat (fungsi di database; daftar akun sendiri hanya bisa dibaca Developer)
+export const JASA_SELECT = `*, creator_name, wo:work_orders(id, number, status, spk_number, finished_at, vehicle:vehicles(plate_number, brand, model))`
 
 export async function deleteJasa(j, toast) {
   if (!(await confirmDialog(`Hapus jasa "${j.description}" (${rupiah(j.amount)})${j.wo?.vehicle?.plate_number ? ' dari ' + j.wo.vehicle.plate_number : ''}?`,

@@ -91,7 +91,7 @@ export default function JasaOmzet() {
                 <tbody>
                   {shown.map((r) => (
                     <tr key={r.id}>
-                      <td className="nowrap">{tanggal(r.created_at)}<div className="small muted">{r.creator?.full_name || ''}</div></td>
+                      <td className="nowrap">{tanggal(r.created_at)}<div className="small muted">{r.creator_name || ''}</div></td>
                       <td className="nowrap"><Link to={'/work-order/' + r.work_order_id}><b className="plate">{r.wo?.vehicle?.plate_number}</b></Link>
                         <div className="small muted">{r.wo?.number} · {WO_STATUS[r.wo?.status]}</div></td>
                       <td>{r.description}{r.notes && <div className="small muted">{r.notes}</div>}</td>
