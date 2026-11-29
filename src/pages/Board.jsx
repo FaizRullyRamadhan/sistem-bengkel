@@ -57,7 +57,7 @@ export default function Board() {
     <div>
       <PageHead title="Papan Antrian" sub={`${rows.length} kendaraan di bengkel`}>
         <button className="btn" onClick={load}>Segarkan</button>
-        {can(role, 'editWorkOrders') && <Link className="btn btn-primary" to="/work-order/baru">+ Kendaraan masuk</Link>}
+        {can(role, 'createWorkOrders') && <Link className="btn btn-primary" to="/work-order/baru">+ Kendaraan masuk</Link>}
       </PageHead>
 
       <div className="stat-row">

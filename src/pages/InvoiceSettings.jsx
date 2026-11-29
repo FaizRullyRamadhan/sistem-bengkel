@@ -8,7 +8,7 @@ import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast
 export default function InvoiceSettings() {
   const { role } = useAuth()
   const [tab, setTab] = useState('kop')
-  const owner = can(role, 'settings')
+  const owner = can(role, 'editLetterhead')
   return (
     <div>
       <PageHead title="Pengaturan Invoice" sub="Kop, rekening bank, penandatangan, dan kolom tambahan invoice" />
@@ -55,7 +55,7 @@ function Letterhead({ canEdit }) {
         invoice_top_days: Number(b.invoice_top_days) || 0, invoice_top_note: b.invoice_top_note || '', invoice_footer: b.invoice_footer || null,
         ppn_rate: Number(b.ppn_rate) || 0, logo_url,
       }
-      const { error } = await supabase.from('branches').update(payload).eq('id', b.id)
+      const { error } = await supabase.rpc('save_invoice_letterhead', { p_branch: b.id, p: payload })
       if (error) throw error
       setB({ ...b, ...payload }); setFile(null)
       toast('Kop invoice disimpan')
@@ -68,7 +68,7 @@ function Letterhead({ canEdit }) {
   return (
     <form className="card mt" onSubmit={save}>
       <ErrorBox error={error} />
-      {!canEdit && <p className="muted small">Hanya Pemilik yang bisa mengubah kop invoice.</p>}
+      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah kop & nomor invoice.</p>}
       <fieldset disabled={!canEdit} className="plain">
         <div className="grid-2">
           <Field label="Nama perusahaan (judul kop)" required><input value={b.company_name || ''} onChange={up('company_name')} required placeholder="PT. 217 AUTOWORKS INDONESIA" /></Field>

@@ -58,7 +58,7 @@ function Gate() {
       <Route element={<Layout />}>
         <Route index element={<Board />} />
         <Route path="work-order" element={<WorkOrders />} />
-        <Route path="work-order/baru" element={guard('editWorkOrders', <WorkOrderNew />)} />
+        <Route path="work-order/baru" element={guard('createWorkOrders', <WorkOrderNew />)} />
         <Route path="work-order/:id" element={<WorkOrderDetail />} />
         <Route path="estimasi" element={guard('viewEstimates', <Estimates />)} />
         <Route path="estimasi/baru" element={guard('editEstimates', <EstimateEditor />)} />
@@ -74,7 +74,7 @@ function Gate() {
         <Route path="pembelian" element={guard('viewPurchases', <Purchases />)} />
         <Route path="pembelian/baru" element={guard('editPurchases', <PurchaseNew />)} />
         <Route path="pembelian/:id" element={guard('viewPurchases', <PurchaseDetail />)} />
-        <Route path="pengaturan-invoice" element={guard('bankAccounts', <InvoiceSettings />)} />
+        <Route path="pengaturan-invoice" element={guard('invoiceSettings', <InvoiceSettings />)} />
         <Route path="invoice" element={guard('viewInvoices', <Invoices />)} />
         <Route path="invoice/:id" element={guard('viewInvoices', <InvoiceEdit />)} />
         <Route path="laporan" element={guard('viewReports', <Reports />)} />

@@ -14,7 +14,7 @@ Aplikasi manajemen bengkel mobil berbasis web (PWA): bisa dibuka di laptop dan H
 |---|---|
 | Login per peran | Developer, Pemilik, Kepala Bengkel, Admin, Finance, Gudang. Menu dan tombol menyesuaikan peran. Mekanik tidak login. |
 | Pelanggan & kendaraan | Perorangan, perusahaan, asuransi. Satu pelanggan banyak kendaraan. Cari cepat no. polisi / nama. Riwayat servis per kendaraan. |
-| Katalog sparepart | Tampilan katalog (foto, harga, sisa stok) dan daftar. Stok minimum. Foto opsional. |
+| Katalog sparepart | Daftar sparepart & harga untuk estimasi (berbaris, tanpa foto). Dikelola Pemilik / Kepala Bengkel. |
 | Daftar jasa | Nama, kategori, harga standar (bisa diubah per estimasi). |
 | Estimasi | Pilih sparepart dari katalog (dan batch-nya), jasa dari daftar atau ketik manual. Diskon per baris (%) dan diskon total (Rp). Status Draf → Dikirim → Disetujui / Ditolak. Revisi tersimpan (Revisi 1, 2, …). Cetak / simpan PDF. Satu klik jadi work order. |
 | SPK | No. SPK, tanggal, pemberi (pelanggan/asuransi), nama pemberi, no. klaim, unggah foto/PDF SPK. |
@@ -26,10 +26,10 @@ Aplikasi manajemen bengkel mobil berbasis web (PWA): bisa dibuka di laptop dan H
 
 | Fitur | Keterangan |
 |---|---|
-| Gudang (stok per batch) | Daftar barang gudang sendiri, **terpisah dari Katalog Sparepart** (katalog hanya untuk estimasi). Kategori **Sparepart** dan **Material**; barang baru bisa ditambahkan langsung saat barang masuk. Setiap barang masuk (stok awal, retur, penyesuaian, pembelian) menjadi batch dengan harga beli & jual sendiri. Kartu stok dengan saldo berjalan. Peringatan stok minimum. |
+| Gudang (stok per batch) | Daftar barang gudang sendiri, **terpisah dari Katalog Sparepart** (katalog hanya untuk estimasi). Kategori **Sparepart** dan **Material**; barang baru bisa ditambahkan langsung saat barang masuk. Setiap barang masuk (stok awal, retur, penyesuaian, pembelian) menjadi batch dengan harga beli & jual sendiri. Kartu stok dengan saldo berjalan. Peringatan stok minimum. Harga beli batch bisa dikoreksi Pemilik / Kepala Bengkel / Finance. |
 | Supplier & pembelian | Data supplier dengan termin. Nota pembelian tunai/tempo, setiap baris otomatis menjadi batch stok. Pembelian salah input bisa dibatalkan selama stoknya belum terpakai. |
 | Hutang supplier | Jatuh tempo dari termin supplier, bayar dicicil, status Belum Bayar / Sebagian / Lunas / Terlambat, peringatan jatuh tempo 7 hari. |
-| Barang keluar ke nopol | Dicatat oleh Gudang: pilih nopol (work order), barang, batch, jumlah, dan harga jual. Nilainya masuk omzet kendaraan itu. Bisa juga dari halaman work order. Salah input bisa dibatalkan (barang kembali ke batch). |
+| Barang keluar ke nopol | Dicatat oleh Gudang atau Kepala Bengkel: pilih nopol (work order), barang, batch, jumlah, dan harga jual. Nilainya masuk omzet kendaraan itu. Bisa juga dari halaman work order. Salah input bisa dibatalkan (barang kembali ke batch). |
 | Jasa oleh Finance | Finance bisa menambah/mengubah jasa di work order; masuk omzet jasa. |
 | Invoice | Tata letak mengikuti invoice bengkel (kop + logo, No. Kwitansi `AWI/26/INV/0001`, Telah Diterima Dari, terbilang, Biaya Perbaikan per SPK, rekening, Note TOP, penandatangan). **Satu invoice bisa berisi beberapa SPK** kendaraan yang sama. Draf → Terbitkan (nomor & nilai dikunci). PPN opsional. Kolom tambahan (No. PO, No. SPK, No. Klaim, kolom bebas) dipilih saat cetak. Batal dengan alasan. |
 | Asuransi & own risk | Tagihan ke asuransi (dikurangi own risk) + invoice own risk ke pemilik kendaraan. Tagihan asuransi bisa ditandai "lewat sistem asuransi" (tercatat, tanpa nomor, tidak perlu dicetak). |

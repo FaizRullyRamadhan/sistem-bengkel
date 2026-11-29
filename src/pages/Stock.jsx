@@ -19,19 +19,23 @@ export default function Stock() {
   const [showInactive, setShowInactive] = useState(false)
   const [modal, setModal] = useState(null) // 'in' | 'out' | 'new'
 
+  const canBuy = can(role, 'viewBuyPrice')
+
   const load = useCallback(async () => {
     let q = supabase.from('stock_items').select('*').order('name').limit(2000)
     if (!showInactive) q = q.eq('is_active', true)
     const [p, b] = await Promise.all([
       q,
-      supabase.from('stock_batches').select('item_id, qty_remaining, buy_price').eq('branch_id', branch.id).gt('qty_remaining', 0),
+      canBuy
+        ? supabase.from('stock_batches').select('item_id, qty_remaining, buy_price').eq('branch_id', branch.id).gt('qty_remaining', 0)
+        : supabase.rpc('stock_batch_list', { p_branch: branch.id, p_item: null, p_only_available: true }), // tanpa harga beli
     ])
     setItems(p.data || [])
     setBatches(b.data || [])
-  }, [branch.id, showInactive])
+  }, [branch.id, showInactive, canBuy])
   useEffect(() => { load() }, [load])
 
-  const edit = can(role, 'editStock')
+  const move = can(role, 'moveStock')
   if (!items) return <Loading />
 
   const agg = {}
@@ -51,9 +55,9 @@ export default function Stock() {
   return (
     <div>
       <PageHead title="Gudang" sub="Stok sparepart & material. Setiap barang masuk menjadi batch dengan harga beli & jual sendiri.">
-        {edit && <button className="btn" onClick={() => setModal('new')}>+ Barang baru</button>}
-        {edit && <button className="btn" onClick={() => setModal('out')}>− Barang keluar</button>}
-        {edit && <button className="btn btn-primary" onClick={() => setModal('in')}>+ Barang masuk</button>}
+        {move && <button className="btn" onClick={() => setModal('new')}>+ Barang baru</button>}
+        {move && <button className="btn" onClick={() => setModal('out')}>− Barang keluar</button>}
+        {move && <button className="btn btn-primary" onClick={() => setModal('in')}>+ Barang masuk</button>}
       </PageHead>
 
       <div className="seg">
@@ -66,7 +70,9 @@ export default function Stock() {
         <button className={'stat stat-nospk' + (lowOnly ? ' on' : '')} onClick={() => setParam('filter', lowOnly ? '' : 'minimum')}>
           <b>{lowCount}</b><span>Di bawah stok minimum</span>
         </button>
-        <div className="stat"><b className="stat-money">{rupiah(totalValue)}</b><span>Nilai stok (harga beli)</span></div>
+        {canBuy
+          ? <div className="stat"><b className="stat-money">{rupiah(totalValue)}</b><span>Nilai stok (harga beli)</span></div>
+          : <div className="stat"><b>{num(inCat.reduce((s, p) => s + (agg[p.id]?.n || 0), 0))}</b><span>Batch yang masih ada</span></div>}
       </div>
 
       <div className="filters">
@@ -76,11 +82,11 @@ export default function Stock() {
       </div>
 
       {!rows.length ? (
-        <Empty>{lowOnly ? 'Tidak ada barang di bawah stok minimum.' : t ? 'Tidak ada barang yang cocok.' : 'Belum ada barang di gudang. Tekan "+ Barang masuk" lalu "+ Barang baru" untuk mulai mengisi stok.'}</Empty>
+        <Empty>{lowOnly ? 'Tidak ada barang di bawah stok minimum.' : t ? 'Tidak ada barang yang cocok.' : (move ? 'Belum ada barang di gudang. Tekan "+ Barang masuk" lalu "+ Barang baru" untuk mulai mengisi stok.' : 'Belum ada barang di gudang.')}</Empty>
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th className="r">Stok</th><th className="r">Min</th><th className="r">Batch</th><th className="r">Nilai stok</th></tr></thead>
+            <thead><tr><th>Kode</th><th>Nama</th><th>Kategori</th><th className="r">Stok</th><th className="r">Min</th><th className="r">Batch</th>{canBuy && <th className="r">Nilai stok</th>}</tr></thead>
             <tbody>
               {rows.map((p) => {
                 const a = agg[p.id] || { qty: 0, value: 0, n: 0 }
@@ -92,7 +98,7 @@ export default function Stock() {
                     <td className={'r nowrap ' + (isLow(p) ? 'stock-low' : '')}>{num(a.qty)} {p.unit}</td>
                     <td className="r">{num(p.min_stock)}</td>
                     <td className="r">{a.n}</td>
-                    <td className="r nowrap">{rupiah(a.value)}</td>
+                    {canBuy && <td className="r nowrap">{rupiah(a.value)}</td>}
                   </tr>
                 )
               })}

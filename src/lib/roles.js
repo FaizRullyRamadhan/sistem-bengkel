@@ -15,25 +15,29 @@ const RULES = {
   viewCustomers:  [P, KB, AD, FI],
   editCustomers:  [P, KB, AD],
   viewEstimates:  [P, KB, AD, FI, GU],
-  editEstimates:  [P, KB, AD],
+  editEstimates:  [P, KB],
   editSpk:        [P, KB, AD],
-  applyEstimate:  [P, KB, AD],
+  applyEstimate:  [P, KB],           // masukkan estimasi ke work order & pengerjaan tambahan
   viewWorkOrders: [P, KB, AD, FI, GU],
-  editWorkOrders: [P, KB],
-  viewParts:      [P, KB, AD, FI, GU],
-  editParts:      [P, GU],
+  createWorkOrders: [P, KB],         // kendaraan masuk
+  editWorkOrders: [P, KB, AD],       // status, mekanik, catatan, batalkan work order
+  editParts:      [P, KB],
   viewServices:   [P, KB, AD, FI],
-  editServices:   [P, FI],
+  editServices:   [P, KB, FI],
   viewBuyPrice:   [P, KB, FI, GU],
-  viewStock:      [P, KB, FI, GU],
-  editStock:      [P, GU],
-  viewSuppliers:  [P, KB, FI, GU],
-  editSuppliers:  [P, FI, GU],
+  editBuyPrice:   [P, KB, FI],
+  viewStock:      [P, KB, AD, FI, GU],
+  moveStock:      [P, KB, GU],       // barang masuk (termasuk barang baru), barang keluar, batalkan barang keluar
+  editStock:      [P, GU],           // ubah data barang & harga jual batch
+  viewSuppliers:  [P, KB, AD, FI, GU],
+  editSuppliers:  [P, KB, FI, GU],
   viewPurchases:  [P, KB, FI, GU],
   editPurchases:  [P, FI, GU],
   payPurchases:   [P, FI],
   viewPurchasePayments: [P, KB, FI],
-  bankAccounts:   [P, FI],
+  invoiceSettings: [P, KB, FI],      // menu Pengaturan Invoice
+  editLetterhead: [P, KB],           // kop, nomor & syarat, kolom tambahan invoice
+  bankAccounts:   [P, KB, FI],       // rekening bank & penandatangan
   viewInvoices:   [P, KB, AD, FI],
   editInvoices:   [P, KB, FI],
   payInvoices:    [P, FI],

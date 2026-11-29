@@ -30,21 +30,18 @@ export function PartPickerModal({ onPick, onClose }) {
   return (
     <Modal title="Pilih sparepart" onClose={onClose} wide>
       <input autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
-      <div className="pick-grid">
+      <div className="list mt">
         {rows.map((p) => (
-          <button key={p.id} className="pick-card" onClick={() => pick(p)}>
-            <div className="pick-photo">{p.photo_url ? <img src={p.photo_url} alt="" /> : '⚙'}</div>
-            <div>
-              <div className="muted small">{p.code}</div>
+          <button key={p.id} className="list-row" onClick={() => pick(p)}>
+            <div className="grow">
               <strong>{p.name}</strong>
-              <div className="small">{p.brand}</div>
-              <div className="small">{p.ref_sell_price ? rupiah(p.ref_sell_price) + ' / ' + p.unit : <span className="muted">harga diisi manual</span>}</div>
+              <div className="muted small">{[p.code, p.brand, p.category].filter(Boolean).join(' · ')}</div>
             </div>
+            <span className="r nowrap">{p.ref_sell_price ? rupiah(p.ref_sell_price) + ' / ' + p.unit : <span className="muted small">harga diisi manual</span>}</span>
           </button>
         ))}
-        <button className="pick-card" onClick={() => onPick({ ...base, description: term.trim() })}>
-          <div className="pick-photo">+</div>
-          <div><strong>Sparepart lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
+        <button className="list-row" onClick={() => onPick({ ...base, description: term.trim() })}>
+          <div className="grow"><strong>+ Sparepart lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
         </button>
       </div>
     </Modal>
