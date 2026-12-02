@@ -4,21 +4,23 @@ import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast, confirmDialog, QuickEditModal } from '../components/ui'
 
-// Pengaturan yang dipakai invoice & pembayaran: rekening bank, penandatangan, kop invoice, kolom tambahan.
+// Pengaturan yang dipakai estimasi, invoice & pembayaran: kop surat, nomor, rekening bank, penandatangan, kolom tambahan.
 export default function InvoiceSettings() {
   const { role } = useAuth()
   const [tab, setTab] = useState('kop')
   const owner = can(role, 'editLetterhead')
   return (
     <div>
-      <PageHead title="Pengaturan Invoice" sub="Kop, rekening bank, penandatangan, dan kolom tambahan invoice" />
+      <PageHead title="Pengaturan Invoice" sub="Kop surat estimasi & invoice, nomor, rekening bank, penandatangan, dan kolom tambahan" />
       <div className="seg">
-        <button className={tab === 'kop' ? 'on' : ''} onClick={() => setTab('kop')}>Kop & nomor</button>
+        <button className={tab === 'kop' ? 'on' : ''} onClick={() => setTab('kop')}>Kop surat</button>
+        <button className={tab === 'nomor' ? 'on' : ''} onClick={() => setTab('nomor')}>Nomor & syarat</button>
         <button className={tab === 'bank' ? 'on' : ''} onClick={() => setTab('bank')}>Rekening bank</button>
         <button className={tab === 'sign' ? 'on' : ''} onClick={() => setTab('sign')}>Penandatangan</button>
         <button className={tab === 'fields' ? 'on' : ''} onClick={() => setTab('fields')}>Kolom tambahan</button>
       </div>
-      {tab === 'kop' && <Letterhead canEdit={owner} />}
+      {tab === 'kop' && <Letterheads canEdit={owner} />}
+      {tab === 'nomor' && <InvoiceTerms canEdit={owner} />}
       {tab === 'bank' && <BankAccounts />}
       {tab === 'sign' && <Signers />}
       {tab === 'fields' && <FieldDefs canEdit={owner} />}
@@ -26,16 +28,75 @@ export default function InvoiceSettings() {
   )
 }
 
-function Letterhead({ canEdit }) {
-  const { branch, reload } = useAuth()
+const EMPTY_KOP = { company_name: '', address: '', postal_code: '', city: '', phone: '', email: '', logo_url: '', invoice_footer: '', is_active: true }
+
+// Kop surat: bisa lebih dari satu (mis. dua PT). Kop utama otomatis terpilih di estimasi & invoice baru.
+function Letterheads({ canEdit }) {
+  const { branch } = useAuth()
   const toast = useToast()
-  const [b, setB] = useState(null)
+  const [rows, setRows] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('letterheads').select('*').eq('branch_id', branch.id)
+      .order('is_active', { ascending: false }).order('is_default', { ascending: false }).order('sort_order').order('created_at')
+    if (error) setError(errMsg(error))
+    setRows(data || [])
+  }, [branch.id])
+  useEffect(() => { load() }, [load])
+
+  async function patch(l, p) {
+    setError('')
+    if (p.is_default) {
+      const r = await supabase.from('letterheads').update({ is_default: false }).eq('branch_id', branch.id).neq('id', l.id)
+      if (r.error) return setError(errMsg(r.error))
+    }
+    const { error } = await supabase.from('letterheads').update(p).eq('id', l.id)
+    if (error) return setError(errMsg(error))
+    if (p.is_default) toast(`${l.company_name} menjadi kop utama`)
+    load()
+  }
+
+  if (!rows) return <Loading />
+  return (
+    <div className="mt">
+      <div className="section-head tight">
+        <p className="muted small">Kop utama otomatis terpilih di estimasi & invoice baru. Kop lain bisa dipilih per dokumen, dan bisa diganti lagi saat cetak.</p>
+        {canEdit && <button className="btn btn-primary" onClick={() => setEditing(EMPTY_KOP)}>+ Kop surat</button>}
+      </div>
+      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah kop surat.</p>}
+      <ErrorBox error={error} />
+      {!rows.length ? <Empty>Belum ada kop surat.</Empty> : (
+        <div className="list">
+          {rows.map((l) => (
+            <div key={l.id} className={'list-row' + (l.is_active ? '' : ' inactive')}>
+              {l.logo_url ? <img src={l.logo_url} alt="" className="kop-thumb" /> : <span className="kop-thumb" />}
+              <div className="grow">
+                <strong>{l.company_name}</strong> {l.is_default && <span className="badge badge-spk">Utama</span>}
+                {!l.is_active && <span className="muted"> (nonaktif)</span>}
+                <div className="muted small">{[l.address, l.city, l.phone, l.email].filter(Boolean).join(' · ')}</div>
+              </div>
+              {canEdit && <button className="btn btn-sm" onClick={() => setEditing(l)}>Ubah</button>}
+              {canEdit && !l.is_default && l.is_active && <button className="btn btn-sm" onClick={() => patch(l, { is_default: true })}>Jadikan utama</button>}
+              {canEdit && !l.is_default && <button className="btn btn-sm" onClick={() => patch(l, { is_active: !l.is_active })}>{l.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button>}
+            </div>
+          ))}
+        </div>
+      )}
+      {editing && <LetterheadModal kop={editing} branch={branch} count={rows.length} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+    </div>
+  )
+}
+
+function LetterheadModal({ kop, branch, count, onClose, onSaved }) {
+  const toast = useToast()
+  const [b, setB] = useState({ ...EMPTY_KOP, ...kop })
   const [file, setFile] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { supabase.from('branches').select('*').eq('id', branch.id).single().then(({ data }) => setB(data)) }, [branch.id])
-  if (!b) return <Loading />
+  const isNew = !kop.id
   const up = (k) => (e) => setB({ ...b, [k]: e.target.value })
+  const t = (v) => (v || '').trim() || null
 
   async function save(e) {
     e.preventDefault()
@@ -44,34 +105,32 @@ function Letterhead({ canEdit }) {
       let logo_url = b.logo_url || null
       if (file) {
         const ext = (file.name.split('.').pop() || 'png').toLowerCase()
-        const path = `logo-${b.code}-${Date.now()}.${ext}`
+        const path = `logo-${branch.code}-${Date.now()}.${ext}`
         const { error } = await supabase.storage.from('branding').upload(path, file, { upsert: true, contentType: file.type })
         if (error) throw error
         logo_url = supabase.storage.from('branding').getPublicUrl(path).data.publicUrl
       }
       const payload = {
-        company_name: b.company_name || null, address: b.address || null, postal_code: b.postal_code || null, phone: b.phone || null,
-        email: b.email || null, city: b.city || null, invoice_prefix: (b.invoice_prefix || '').trim().toUpperCase() || b.code,
-        invoice_top_days: Number(b.invoice_top_days) || 0, invoice_top_note: b.invoice_top_note || '', invoice_footer: b.invoice_footer || null,
-        ppn_rate: Number(b.ppn_rate) || 0, logo_url,
+        company_name: b.company_name.trim(), address: t(b.address), postal_code: t(b.postal_code), city: t(b.city),
+        phone: t(b.phone), email: t(b.email), invoice_footer: t(b.invoice_footer), logo_url,
       }
-      const { error } = await supabase.rpc('save_invoice_letterhead', { p_branch: b.id, p: payload })
+      const { error } = isNew
+        ? await supabase.from('letterheads').insert({ ...payload, branch_id: branch.id, is_default: !count, sort_order: count })
+        : await supabase.from('letterheads').update(payload).eq('id', kop.id)
       if (error) throw error
-      setB({ ...b, ...payload }); setFile(null)
-      toast('Kop invoice disimpan')
-      reload()
+      toast('Kop surat disimpan')
+      onSaved()
     } catch (err) { setError(errMsg(err)) }
     setBusy(false)
   }
 
-  const year = String(new Date().getFullYear()).slice(2)
   return (
-    <form className="card mt" onSubmit={save}>
-      <ErrorBox error={error} />
-      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah kop & nomor invoice.</p>}
-      <fieldset disabled={!canEdit} className="plain">
+    <Modal title={isNew ? 'Kop surat baru' : 'Ubah kop surat'} onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="kop-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
+      <form id="kop-form" onSubmit={save}>
+        <ErrorBox error={error} />
         <div className="grid-2">
-          <Field label="Nama perusahaan (judul kop)" required><input value={b.company_name || ''} onChange={up('company_name')} required placeholder="PT. 217 AUTOWORKS INDONESIA" /></Field>
+          <Field label="Nama perusahaan (judul kop)" required><input value={b.company_name} onChange={up('company_name')} required autoFocus placeholder="PT. 217 AUTOWORKS INDONESIA" /></Field>
           <Field label="Kota (untuk tanggal tanda tangan)"><input value={b.city || ''} onChange={up('city')} placeholder="Karawang" /></Field>
         </div>
         <Field label="Alamat"><input value={b.address || ''} onChange={up('address')} placeholder="Jl. Raya Curug Kosambi - Sumur Kondang, Kec. Klari, Kab. Karawang, Jawa Barat" /></Field>
@@ -84,7 +143,46 @@ function Letterhead({ canEdit }) {
           </Field>
         </div>
         {b.logo_url && <img src={b.logo_url} alt="Logo" className="photo-preview" />}
-        <h3 className="section-title mt">Nomor & syarat</h3>
+        <Field label="Catatan kaki invoice" hint="Kosongkan untuk memakai: Apabila sudah menerima invoice harap konfirmasi ke alamat email : (email di atas)">
+          <input value={b.invoice_footer || ''} onChange={up('invoice_footer')} />
+        </Field>
+      </form>
+    </Modal>
+  )
+}
+
+// Nomor & syarat invoice tetap per cabang (berlaku untuk semua kop).
+function InvoiceTerms({ canEdit }) {
+  const { branch, reload } = useAuth()
+  const toast = useToast()
+  const [b, setB] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => { supabase.from('branches').select('*').eq('id', branch.id).single().then(({ data }) => setB(data)) }, [branch.id])
+  if (!b) return <Loading />
+  const up = (k) => (e) => setB({ ...b, [k]: e.target.value })
+
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const payload = {
+      invoice_prefix: (b.invoice_prefix || '').trim().toUpperCase() || b.code, invoice_top_days: Number(b.invoice_top_days) || 0,
+      invoice_top_note: b.invoice_top_note || '', ppn_rate: Number(b.ppn_rate) || 0,
+    }
+    const { error } = await supabase.rpc('save_invoice_terms', { p_branch: b.id, p: payload })
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    setB({ ...b, ...payload })
+    toast('Nomor & syarat invoice disimpan')
+    reload()
+  }
+
+  const year = String(new Date().getFullYear()).slice(2)
+  return (
+    <form className="card mt" onSubmit={save}>
+      <ErrorBox error={error} />
+      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah nomor & syarat invoice.</p>}
+      <fieldset disabled={!canEdit} className="plain">
         <div className="grid-2">
           <Field label="Kode nomor invoice" hint={`Contoh nomor: ${(b.invoice_prefix || 'AWI').toUpperCase()}/${year}/INV/0001 (urut per tahun)`}>
             <input value={b.invoice_prefix || ''} onChange={up('invoice_prefix')} placeholder="AWI" />
@@ -93,9 +191,6 @@ function Letterhead({ canEdit }) {
           <Field label="TOP bawaan (hari kerja)" hint="Senin–Sabtu, Minggu dilewati"><NumberInput value={b.invoice_top_days} onChange={(v) => setB({ ...b, invoice_top_days: v })} step="1" /></Field>
           <Field label="Note di invoice"><input value={b.invoice_top_note || ''} onChange={up('invoice_top_note')} placeholder="TOP 30 Hari Kerja" /></Field>
         </div>
-        <Field label="Catatan kaki" hint="Kosongkan untuk memakai: Apabila sudah menerima invoice harap konfirmasi ke alamat email : (email di atas)">
-          <input value={b.invoice_footer || ''} onChange={up('invoice_footer')} />
-        </Field>
         {canEdit && <button className="btn btn-primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button>}
       </fieldset>
     </form>

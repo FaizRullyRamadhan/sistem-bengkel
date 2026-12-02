@@ -445,6 +445,7 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 .stock-low { color: var(--danger); font-weight: 600; }
 .stock-ok { color: var(--spk); font-weight: 600; }
 .photo-preview { max-width: 100%; max-height: 160px; border-radius: var(--r-md); border: 1px solid var(--line); }
+.kop-thumb { width: 40px; height: 40px; flex: none; object-fit: contain; border-radius: var(--r-sm, 4px); border: 1px solid var(--line); background: var(--surface-2); }
 
 /* ---------- Estimate items ---------- */
 .items { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow); }

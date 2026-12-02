@@ -4,6 +4,7 @@ import { terbilang } from '../lib/terbilang'
 import { Loading } from './ui'
 import { PrintPreview } from './Preview'
 import { fetchInvoice } from '../pages/InvoiceEdit'
+import { useLetterheads, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
 const rp2 = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // "SPK2616840" tetap, "2616840" menjadi "SPK 2616840"
@@ -18,11 +19,13 @@ export default function InvoicePreview({ id, onClose }) {
   const [defs, setDefs] = useState([])
   const [signerId, setSignerId] = useState('')
   const [show, setShow] = useState([])
+  const [kopId, setKopId] = useState('')
+  const kops = useLetterheads(inv?.branch_id)
 
   useEffect(() => {
     fetchInvoice(id).then(async ({ data }) => {
       if (!data) return
-      setInv(data); setSignerId(data.signer_id || ''); setShow(data.extra_show || [])
+      setInv(data); setSignerId(data.signer_id || ''); setShow(data.extra_show || []); setKopId(data.letterhead_id || '')
       const [b, s, d] = await Promise.all([
         supabase.from('branches').select('*').eq('id', data.branch_id).single(),
         supabase.from('invoice_signers').select('*').eq('branch_id', data.branch_id).eq('is_active', true).order('sort_order'),
@@ -33,9 +36,10 @@ export default function InvoicePreview({ id, onClose }) {
   }, [id])
 
   const title = inv?.status === 'draf' ? 'Pratinjau invoice (draf)' : 'Pratinjau invoice'
-  if (!inv || !branch) return <PrintPreview title={title} onClose={onClose}><Loading /></PrintPreview>
+  if (!inv || !branch || !kops) return <PrintPreview title={title} onClose={onClose}><Loading /></PrintPreview>
   const signer = signers.find((s) => s.id === signerId) || inv.signer
-  const company = branch.company_name || branch.name
+  const kop = resolveLetterhead(kops, kopId, branch)
+  const company = kop.company_name || branch.name
   const lines = []
   if (inv.kind === 'own_risk') {
     const spk = inv.extra_fields?.no_spk
@@ -52,6 +56,13 @@ export default function InvoicePreview({ id, onClose }) {
   return (
     <PrintPreview title={title} docTitle={inv.number || 'Invoice ' + (inv.plate_number || '')} onClose={onClose}
       toolbar={<>
+        {kops.length > 1 && (
+          <label className="row gap small">Kop
+            <select value={kopId || kop.id || ''} onChange={(e) => setKopId(e.target.value)}>
+              <LetterheadOptions rows={kops} value={kopId} />
+            </select>
+          </label>
+        )}
         <label className="row gap small">Penandatangan
           <select value={signerId} onChange={(e) => setSignerId(e.target.value)}>
             <option value="">—</option>
@@ -68,15 +79,15 @@ export default function InvoicePreview({ id, onClose }) {
         {inv.status === 'batal' && <div className="inv-watermark">BATAL</div>}
         <div className="inv-frame">
           <header className="inv-head">
-            <div className="inv-logo">{branch.logo_url && <img src={branch.logo_url} alt="" />}</div>
+            <div className="inv-logo">{kop.logo_url && <img src={kop.logo_url} alt="" />}</div>
             <div className="inv-company">
               <div className="inv-company-name">{company}</div>
-              {branch.address && <div>{branch.address}</div>}
+              {kop.address && <div>{kop.address}</div>}
               <table className="inv-mini">
                 <tbody>
-                  {branch.postal_code && <tr><td>Kode Pos</td><td>:</td><td>{branch.postal_code}</td></tr>}
-                  {branch.email && <tr><td>Email</td><td>:</td><td>{branch.email}</td></tr>}
-                  {branch.phone && <tr><td>No. Hp</td><td>:</td><td>{branch.phone}</td></tr>}
+                  {kop.postal_code && <tr><td>Kode Pos</td><td>:</td><td>{kop.postal_code}</td></tr>}
+                  {kop.email && <tr><td>Email</td><td>:</td><td>{kop.email}</td></tr>}
+                  {kop.phone && <tr><td>No. Hp</td><td>:</td><td>{kop.phone}</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -133,7 +144,7 @@ export default function InvoicePreview({ id, onClose }) {
               {inv.note && <div className="inv-note"><b>Note : {inv.note}</b></div>}
             </div>
             <div className="inv-sign">
-              <div>{branch.city ? branch.city + ', ' : ''}{tglPanjang(inv.invoice_date)}</div>
+              <div>{kop.city ? kop.city + ', ' : ''}{tglPanjang(inv.invoice_date)}</div>
               <div>Hormat kami,</div>
               <div className="inv-sign-space" />
               <div className="inv-sign-name">{signer?.name || '................................'}</div>
@@ -142,7 +153,7 @@ export default function InvoicePreview({ id, onClose }) {
             </div>
           </div>
         </div>
-        <p className="inv-foot"><i>{branch.invoice_footer || (branch.email ? `Note : Apabila sudah menerima invoice harap konfirmasi ke alamat email : ${branch.email}` : '')}</i></p>
+        <p className="inv-foot"><i>{kop.invoice_footer || (kop.email ? `Note : Apabila sudah menerima invoice harap konfirmasi ke alamat email : ${kop.email}` : '')}</i></p>
       </div>
     </PrintPreview>
   )

@@ -10,6 +10,7 @@ import { PageHead, Field, ErrorBox, Loading, Modal, NumberInput, useToast, confi
 import { INV_KIND, invoiceTitle } from './Invoices'
 import { InvoicePayments } from '../components/InvoicePayments'
 import InvoicePreview from '../components/InvoicePreview'
+import { useLetterheads, defaultLetterhead, LetterheadOptions } from '../lib/letterhead'
 
 export const INVOICE_SELECT = `*, vehicle:vehicles(id, plate_number, brand, model),
   bank:bank_accounts(*), signer:invoice_signers(*),
@@ -44,6 +45,7 @@ export default function InvoiceEdit() {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const kops = useLetterheads(branch.id)
 
   const load = useCallback(async () => {
     const { data, error } = await fetchInvoice(id)
@@ -53,7 +55,7 @@ export default function InvoiceEdit() {
       ...Object.fromEntries(TEXT_FIELDS.map((k) => [k, data[k] || ''])),
       own_risk_amount: Number(data.own_risk_amount), other_amount: Number(data.other_amount), use_ppn: data.use_ppn,
       external_billing: data.external_billing, invoice_date: data.invoice_date, payment_term: data.payment_term,
-      top_days: data.top_days ?? '', bank_account_id: data.bank_account_id || '', signer_id: data.signer_id || '',
+      top_days: data.top_days ?? '', bank_account_id: data.bank_account_id || '', signer_id: data.signer_id || '', letterhead_id: data.letterhead_id || '',
       extra_fields: data.extra_fields || {}, extra_show: data.extra_show || [],
     })
     setWoSel((data.invoice_work_orders || []).map((x) => x.work_order_id))
@@ -104,6 +106,11 @@ export default function InvoiceEdit() {
       if (!isDraft) for (const k of ['own_risk_amount', 'other_amount', 'payment_term', 'invoice_date', 'top_days', 'external_billing', 'other_label']) delete p[k]
       const { error } = await supabase.rpc('save_invoice', { p_id: inv.id, p })
       if (error) throw error
+      const kopId = f.letterhead_id || defaultLetterhead(kops)?.id || null
+      if (kopId && kopId !== inv.letterhead_id) {
+        const r = await supabase.rpc('set_invoice_letterhead', { p_id: inv.id, p_letterhead: kopId })
+        if (r.error) throw r.error
+      }
       if (!quiet) toast('Invoice disimpan')
       await load()
       setBusy(false)
@@ -250,6 +257,13 @@ export default function InvoiceEdit() {
               {banks.map((b) => <option key={b.id} value={b.id}>{bankLabel(b)}{b.is_default ? ' (utama)' : ''}</option>)}
             </select>
           </Field>
+          {kops && kops.filter((l) => l.is_active || l.id === f.letterhead_id).length > 1 && (
+            <Field label="Kop surat" hint="Bisa diganti lagi saat cetak">
+              <select value={f.letterhead_id || defaultLetterhead(kops)?.id || ''} onChange={(e) => up({ letterhead_id: e.target.value })} disabled={!edit}>
+                <LetterheadOptions rows={kops} value={f.letterhead_id} />
+              </select>
+            </Field>
+          )}
           <Field label="Penandatangan" hint={!signers.length ? 'Belum ada penandatangan. Tambahkan di menu Pengaturan Invoice.' : 'Bisa diganti lagi saat cetak'}>
             <select value={f.signer_id} onChange={(e) => up({ signer_id: e.target.value })} disabled={!edit}>
               <option value="">—</option>
