@@ -11,10 +11,10 @@ export default function InvoiceSettings() {
   const owner = can(role, 'editLetterhead')
   return (
     <div>
-      <PageHead title="Pengaturan Invoice" sub="Kop surat estimasi & invoice, nomor, rekening bank, penandatangan, dan kolom tambahan" />
+      <PageHead title="Pengaturan Invoice" sub="Kop surat & nomor invoice per PT, PPN & TOP, rekening bank, penandatangan, dan kolom tambahan" />
       <div className="seg">
         <button className={tab === 'kop' ? 'on' : ''} onClick={() => setTab('kop')}>Kop surat</button>
-        <button className={tab === 'nomor' ? 'on' : ''} onClick={() => setTab('nomor')}>Nomor & syarat</button>
+        <button className={tab === 'nomor' ? 'on' : ''} onClick={() => setTab('nomor')}>PPN & TOP</button>
         <button className={tab === 'bank' ? 'on' : ''} onClick={() => setTab('bank')}>Rekening bank</button>
         <button className={tab === 'sign' ? 'on' : ''} onClick={() => setTab('sign')}>Penandatangan</button>
         <button className={tab === 'fields' ? 'on' : ''} onClick={() => setTab('fields')}>Kolom tambahan</button>
@@ -28,7 +28,7 @@ export default function InvoiceSettings() {
   )
 }
 
-const EMPTY_KOP = { company_name: '', address: '', postal_code: '', city: '', phone: '', email: '', logo_url: '', invoice_footer: '', is_active: true }
+const EMPTY_KOP = { company_name: '', invoice_prefix: '', address: '', postal_code: '', city: '', phone: '', email: '', logo_url: '', invoice_footer: '', is_active: true }
 
 // Kop surat: bisa lebih dari satu (mis. dua PT). Kop utama otomatis terpilih di estimasi & invoice baru.
 function Letterheads({ canEdit }) {
@@ -58,10 +58,11 @@ function Letterheads({ canEdit }) {
   }
 
   if (!rows) return <Loading />
+  const year = String(new Date().getFullYear()).slice(2)
   return (
     <div className="mt">
       <div className="section-head tight">
-        <p className="muted small">Kop utama otomatis terpilih di estimasi & invoice baru. Kop lain bisa dipilih per dokumen, dan bisa diganti lagi saat cetak.</p>
+        <p className="muted small">Setiap kop punya kode & urutan nomor invoice sendiri. Kop utama otomatis terpilih di estimasi & invoice baru. Kop lain bisa dipilih per dokumen, dan bisa diganti lagi saat cetak.</p>
         {canEdit && <button className="btn btn-primary" onClick={() => setEditing(EMPTY_KOP)}>+ Kop surat</button>}
       </div>
       {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah kop surat.</p>}
@@ -74,7 +75,7 @@ function Letterheads({ canEdit }) {
               <div className="grow">
                 <strong>{l.company_name}</strong> {l.is_default && <span className="badge badge-spk">Utama</span>}
                 {!l.is_active && <span className="muted"> (nonaktif)</span>}
-                <div className="muted small">{[l.address, l.city, l.phone, l.email].filter(Boolean).join(' · ')}</div>
+                <div className="muted small">Nomor invoice {l.invoice_prefix}/{year}/INV/…{[l.address, l.city, l.phone, l.email].filter(Boolean).map((x) => ' · ' + x).join('')}</div>
               </div>
               {canEdit && <button className="btn btn-sm" onClick={() => setEditing(l)}>Ubah</button>}
               {canEdit && !l.is_default && l.is_active && <button className="btn btn-sm" onClick={() => patch(l, { is_default: true })}>Jadikan utama</button>}
@@ -111,13 +112,13 @@ function LetterheadModal({ kop, branch, count, onClose, onSaved }) {
         logo_url = supabase.storage.from('branding').getPublicUrl(path).data.publicUrl
       }
       const payload = {
-        company_name: b.company_name.trim(), address: t(b.address), postal_code: t(b.postal_code), city: t(b.city),
+        company_name: b.company_name.trim(), invoice_prefix: b.invoice_prefix.trim().toUpperCase(), address: t(b.address), postal_code: t(b.postal_code), city: t(b.city),
         phone: t(b.phone), email: t(b.email), invoice_footer: t(b.invoice_footer), logo_url,
       }
       const { error } = isNew
         ? await supabase.from('letterheads').insert({ ...payload, branch_id: branch.id, is_default: !count, sort_order: count })
         : await supabase.from('letterheads').update(payload).eq('id', kop.id)
-      if (error) throw error
+      if (error) throw (error.code === '23505' ? new Error(`Kode nomor invoice "${payload.invoice_prefix}" sudah dipakai kop lain.`) : error)
       toast('Kop surat disimpan')
       onSaved()
     } catch (err) { setError(errMsg(err)) }
@@ -132,6 +133,9 @@ function LetterheadModal({ kop, branch, count, onClose, onSaved }) {
         <div className="grid-2">
           <Field label="Nama perusahaan (judul kop)" required><input value={b.company_name} onChange={up('company_name')} required autoFocus placeholder="PT. 217 AUTOWORKS INDONESIA" /></Field>
           <Field label="Kota (untuk tanggal tanda tangan)"><input value={b.city || ''} onChange={up('city')} placeholder="Karawang" /></Field>
+          <Field label="Kode nomor invoice" required hint={`Contoh nomor: ${(b.invoice_prefix || 'AWI').toUpperCase()}/${String(new Date().getFullYear()).slice(2)}/INV/0001 (urut per tahun, terpisah per kop)${isNew ? '' : '. Mengganti kode tidak mengubah nomor invoice yang sudah terbit.'}`}>
+            <input value={b.invoice_prefix || ''} onChange={up('invoice_prefix')} required placeholder="AWI" />
+          </Field>
         </div>
         <Field label="Alamat"><input value={b.address || ''} onChange={up('address')} placeholder="Jl. Raya Curug Kosambi - Sumur Kondang, Kec. Klari, Kab. Karawang, Jawa Barat" /></Field>
         <div className="grid-2">
@@ -151,7 +155,7 @@ function LetterheadModal({ kop, branch, count, onClose, onSaved }) {
   )
 }
 
-// Nomor & syarat invoice tetap per cabang (berlaku untuk semua kop).
+// PPN & TOP invoice tetap per cabang (berlaku untuk semua kop).
 function InvoiceTerms({ canEdit }) {
   const { branch, reload } = useAuth()
   const toast = useToast()
@@ -166,27 +170,24 @@ function InvoiceTerms({ canEdit }) {
     e.preventDefault()
     setBusy(true); setError('')
     const payload = {
-      invoice_prefix: (b.invoice_prefix || '').trim().toUpperCase() || b.code, invoice_top_days: Number(b.invoice_top_days) || 0,
+      invoice_top_days: Number(b.invoice_top_days) || 0,
       invoice_top_note: b.invoice_top_note || '', ppn_rate: Number(b.ppn_rate) || 0,
     }
     const { error } = await supabase.rpc('save_invoice_terms', { p_branch: b.id, p: payload })
     setBusy(false)
     if (error) return setError(errMsg(error))
     setB({ ...b, ...payload })
-    toast('Nomor & syarat invoice disimpan')
+    toast('Syarat invoice disimpan')
     reload()
   }
 
-  const year = String(new Date().getFullYear()).slice(2)
   return (
     <form className="card mt" onSubmit={save}>
+      <p className="muted small">Kode & urutan nomor invoice diatur per kop surat (tab Kop surat).</p>
       <ErrorBox error={error} />
-      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah nomor & syarat invoice.</p>}
+      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah syarat invoice.</p>}
       <fieldset disabled={!canEdit} className="plain">
         <div className="grid-2">
-          <Field label="Kode nomor invoice" hint={`Contoh nomor: ${(b.invoice_prefix || 'AWI').toUpperCase()}/${year}/INV/0001 (urut per tahun)`}>
-            <input value={b.invoice_prefix || ''} onChange={up('invoice_prefix')} placeholder="AWI" />
-          </Field>
           <Field label="Tarif PPN (%)"><NumberInput value={b.ppn_rate} onChange={(v) => setB({ ...b, ppn_rate: v })} /></Field>
           <Field label="TOP bawaan (hari kerja)" hint="Senin–Sabtu, Minggu dilewati"><NumberInput value={b.invoice_top_days} onChange={(v) => setB({ ...b, invoice_top_days: v })} step="1" /></Field>
           <Field label="Note di invoice"><input value={b.invoice_top_note || ''} onChange={up('invoice_top_note')} placeholder="TOP 30 Hari Kerja" /></Field>

@@ -258,8 +258,8 @@ export default function InvoiceEdit() {
             </select>
           </Field>
           {kops && kops.filter((l) => l.is_active || l.id === f.letterhead_id).length > 1 && (
-            <Field label="Kop surat" hint="Bisa diganti lagi saat cetak">
-              <select value={f.letterhead_id || defaultLetterhead(kops)?.id || ''} onChange={(e) => up({ letterhead_id: e.target.value })} disabled={!edit}>
+            <Field label="Kop surat" hint={inv.number ? 'Sudah terbit dengan nomor kop ini, tidak bisa diganti' : 'Kode & urutan nomor invoice mengikuti kop'}>
+              <select value={f.letterhead_id || defaultLetterhead(kops)?.id || ''} onChange={(e) => up({ letterhead_id: e.target.value })} disabled={!edit || Boolean(inv.number)}>
                 <LetterheadOptions rows={kops} value={f.letterhead_id} />
               </select>
             </Field>

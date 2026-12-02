@@ -4,7 +4,7 @@ import { terbilang } from '../lib/terbilang'
 import { Loading } from './ui'
 import { PrintPreview } from './Preview'
 import { fetchInvoice } from '../pages/InvoiceEdit'
-import { useLetterheads, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
+import { useLetterheads, resolveLetterhead } from '../lib/letterhead'
 
 const rp2 = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 // "SPK2616840" tetap, "2616840" menjadi "SPK 2616840"
@@ -19,13 +19,12 @@ export default function InvoicePreview({ id, onClose }) {
   const [defs, setDefs] = useState([])
   const [signerId, setSignerId] = useState('')
   const [show, setShow] = useState([])
-  const [kopId, setKopId] = useState('')
   const kops = useLetterheads(inv?.branch_id)
 
   useEffect(() => {
     fetchInvoice(id).then(async ({ data }) => {
       if (!data) return
-      setInv(data); setSignerId(data.signer_id || ''); setShow(data.extra_show || []); setKopId(data.letterhead_id || '')
+      setInv(data); setSignerId(data.signer_id || ''); setShow(data.extra_show || [])
       const [b, s, d] = await Promise.all([
         supabase.from('branches').select('*').eq('id', data.branch_id).single(),
         supabase.from('invoice_signers').select('*').eq('branch_id', data.branch_id).eq('is_active', true).order('sort_order'),
@@ -38,7 +37,7 @@ export default function InvoicePreview({ id, onClose }) {
   const title = inv?.status === 'draf' ? 'Pratinjau invoice (draf)' : 'Pratinjau invoice'
   if (!inv || !branch || !kops) return <PrintPreview title={title} onClose={onClose}><Loading /></PrintPreview>
   const signer = signers.find((s) => s.id === signerId) || inv.signer
-  const kop = resolveLetterhead(kops, kopId, branch)
+  const kop = resolveLetterhead(kops, inv.letterhead_id, branch)
   const company = kop.company_name || branch.name
   const lines = []
   if (inv.kind === 'own_risk') {
@@ -56,13 +55,6 @@ export default function InvoicePreview({ id, onClose }) {
   return (
     <PrintPreview title={title} docTitle={inv.number || 'Invoice ' + (inv.plate_number || '')} onClose={onClose}
       toolbar={<>
-        {kops.length > 1 && (
-          <label className="row gap small">Kop
-            <select value={kopId || kop.id || ''} onChange={(e) => setKopId(e.target.value)}>
-              <LetterheadOptions rows={kops} value={kopId} />
-            </select>
-          </label>
-        )}
         <label className="row gap small">Penandatangan
           <select value={signerId} onChange={(e) => setSignerId(e.target.value)}>
             <option value="">—</option>
