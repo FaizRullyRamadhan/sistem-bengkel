@@ -11,6 +11,7 @@ import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast,
 import VehiclePicker from '../components/VehiclePicker'
 import { PartPickerModal, ServicePickerModal, lineTotal } from '../components/ItemPickers'
 import EstimatePreview from '../components/EstimatePreview'
+import { useLetterheads, defaultLetterhead, LetterheadOptions } from '../lib/letterhead'
 
 const EST_SELECT = `*, vehicle:vehicles(${VEHICLE_SELECT}), insurer:customers!estimates_insurer_id_fkey(id, name),
   work_order:work_orders!estimates_work_order_id_fkey(id, number, status),
@@ -32,6 +33,7 @@ export default function EstimateEditor() {
   const [error, setError] = useState('')
   const [dirty, setDirty] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const kops = useLetterheads(est?.branch_id || branch.id)
 
   const load = useCallback(async () => {
     setError('')
@@ -104,6 +106,8 @@ export default function EstimateEditor() {
         ...(await resolveInsurance(est)), km: est.km === '' ? null : Number(est.km),
         complaint: est.complaint || null, notes: est.notes || null, discount_total: Number(est.discount_total) || 0,
       }
+      const kopId = est.letterhead_id || defaultLetterhead(kops)?.id
+      if (kopId) head.letterhead_id = kopId
       let estId = est.id
       if (!estId) {
         const { data, error } = await supabase.from('estimates').insert({ ...head, branch_id: branch.id, work_order_id: est.work_order_id || null, is_additional: Boolean(est.is_additional), parent_work_order_id: est.parent_work_order_id || null }).select('id').single()
@@ -198,6 +202,15 @@ export default function EstimateEditor() {
           </Field>
           <Field label="Kilometer"><NumberInput value={est.km} onChange={(x) => setHead({ km: x })} disabled={!editable} step={1} /></Field>
         </div>
+        {kops && kops.filter((l) => l.is_active || l.id === est.letterhead_id).length > 1 && (
+          <div className="grid-2">
+            <Field label="Kop surat" hint="Bisa diganti lagi saat cetak">
+              <select value={est.letterhead_id || defaultLetterhead(kops)?.id || ''} onChange={(e) => setHead({ letterhead_id: e.target.value })} disabled={!editable}>
+                <LetterheadOptions rows={kops} value={est.letterhead_id} />
+              </select>
+            </Field>
+          </div>
+        )}
         {est.vehicle && <InsuranceFields value={est} onChange={setHead} ownerName={est.vehicle.customer?.name} disabled={!editable} />}
         <div className="grid-2">
           <Field label="Keluhan / permintaan pelanggan"><textarea rows={2} value={est.complaint} onChange={(e) => setHead({ complaint: e.target.value })} disabled={!editable} /></Field>

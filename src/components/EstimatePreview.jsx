@@ -3,30 +3,41 @@ import { supabase } from '../lib/supabase'
 import { num, rupiah, tanggal } from '../lib/format'
 import { Loading } from './ui'
 import { PrintPreview } from './Preview'
+import { useLetterheads, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
 // Pratinjau & cetak estimasi (pop-up).
 export default function EstimatePreview({ id, onClose }) {
   const [d, setD] = useState(null)
+  const [kopId, setKopId] = useState('')
+  const kops = useLetterheads(d?.branch_id)
   useEffect(() => {
     supabase.from('estimates')
       .select('*, branch:branches(*), vehicle:vehicles(*), customer:customers!estimates_customer_id_fkey(*), insurer:customers!estimates_insurer_id_fkey(name), estimate_items(*)')
-      .eq('id', id).single().then(({ data }) => setD(data))
+      .eq('id', id).single().then(({ data }) => { setD(data); setKopId(data?.letterhead_id || '') })
   }, [id])
-  if (!d) return <PrintPreview title="Pratinjau estimasi" onClose={onClose}><Loading /></PrintPreview>
+  if (!d || !kops) return <PrintPreview title="Pratinjau estimasi" onClose={onClose}><Loading /></PrintPreview>
   const items = (d.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order)
   const parts = items.filter((i) => i.item_type === 'sparepart')
   const jasa = items.filter((i) => i.item_type === 'jasa')
+  const kop = resolveLetterhead(kops, kopId, d.branch)
   const sum = (arr) => arr.reduce((s, i) => s + Number(i.line_total), 0)
 
   return (
-    <PrintPreview title="Pratinjau estimasi" docTitle={d.number + (d.revision > 0 ? ' Rev ' + d.revision : '')} onClose={onClose}>
+    <PrintPreview title="Pratinjau estimasi" docTitle={d.number + (d.revision > 0 ? ' Rev ' + d.revision : '')} onClose={onClose}
+      toolbar={kops.length > 1 && (
+        <label className="row gap small">Kop
+          <select value={kopId || kop.id || ''} onChange={(e) => setKopId(e.target.value)}>
+            <LetterheadOptions rows={kops} value={kopId} />
+          </select>
+        </label>
+      )}>
       <div className="doc">
         <header className="doc-head">
           <div>
-            {d.branch?.logo_url && <img src={d.branch.logo_url} alt="" className="doc-logo" />}
-            <h2>{d.branch?.name}</h2>
-            <div className="small">{d.branch?.address}</div>
-            <div className="small">{d.branch?.phone}</div>
+            {kop.logo_url && <img src={kop.logo_url} alt="" className="doc-logo" />}
+            <h2>{kop.company_name || d.branch?.name}</h2>
+            {kop.address && <div className="small">{kop.address}{kop.postal_code ? ' ' + kop.postal_code : ''}</div>}
+            {(kop.phone || kop.email) && <div className="small">{[kop.phone, kop.email].filter(Boolean).join(' · ')}</div>}
           </div>
           <div className="r">
             <h1>ESTIMASI BIAYA</h1>
