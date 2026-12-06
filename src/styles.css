@@ -580,3 +580,7 @@ a.stat { text-decoration: none !important; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+/* Kategori perbaikan (Kabin / Boks) di baris estimasi */
+.item-desc select.item-section { width: auto; min-width: 0; padding: 2px 24px 2px 8px; font-size: .75rem; min-height: 26px; background-position: right 4px center; }
+.tag-sec-kabin { background: var(--surface-3); color: var(--ink-2); }
+.tag-sec-boks { background: var(--info-bg); color: #2b4f86; }

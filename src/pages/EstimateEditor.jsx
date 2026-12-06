@@ -4,12 +4,12 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, EST_STATUS } from '../lib/roles'
-import { rupiah, tanggal, num } from '../lib/format'
+import { rupiah, tanggal, num, SECTIONS, sectionLabel } from '../lib/format'
 import { VEHICLE_SELECT, finishedVehicleIds } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
-import { PartPickerModal, ServicePickerModal, lineTotal } from '../components/ItemPickers'
+import { PartPickerModal, ServicePickerModal, lineTotal, estimateGroups } from '../components/ItemPickers'
 import EstimatePreview from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, LetterheadOptions } from '../lib/letterhead'
 
@@ -29,6 +29,7 @@ export default function EstimateEditor() {
   const [items, setItems] = useState([])
   const [versions, setVersions] = useState([])
   const [picker, setPicker] = useState(null) // 'part' | 'jasa'
+  const [lastSection, setLastSection] = useState('kabin') // kategori terakhir dipakai di pop-up pilih
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dirty, setDirty] = useState(false)
@@ -67,7 +68,7 @@ export default function EstimateEditor() {
     }
     const { data, error } = await supabase.from('estimates').select(EST_SELECT).eq('id', id).single()
     if (error) return setError(errMsg(error))
-    const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), _code: i.part?.code }))
+    const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code }))
     setEst({ ...data, km: data.km ?? '', ...insuranceFrom(data), complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
     setItems(its)
     setDirty(false)
@@ -117,8 +118,8 @@ export default function EstimateEditor() {
         const { error } = await supabase.from('estimates').update(head).eq('id', estId)
         if (error) throw error
       }
-      const payload = items.map(({ item_type, part_id, batch_id, service_id, description, qty, unit, unit_price, discount_percent }) =>
-        ({ item_type, part_id, batch_id, service_id, description, qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0 }))
+      const payload = items.map(({ item_type, part_id, batch_id, service_id, description, qty, unit, unit_price, discount_percent, section }) =>
+        ({ item_type, part_id, batch_id, service_id, description, qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0, section: section || 'kabin' }))
       const { error } = await supabase.rpc('save_estimate_items', { p_estimate_id: estId, p_items: payload })
       if (error) throw error
       toast('Estimasi disimpan')
@@ -252,6 +253,11 @@ export default function EstimateEditor() {
             <div className="item-desc">
               <span className={'tag tag-' + it.item_type}>{it.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span>
               {editable ? (
+                <select className="item-section" value={it.section || 'kabin'} onChange={(e) => setItem(idx, { section: e.target.value })} aria-label={`Kategori baris ${idx + 1}`}>
+                  {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </select>
+              ) : <span className={'tag tag-sec-' + (it.section || 'kabin')}>{sectionLabel(it.section)}</span>}
+              {editable ? (
                 <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} placeholder="Keterangan" aria-label={`Keterangan baris ${idx + 1}`} required />
               ) : <span>{it.description}</span>}
               {it.item_type === 'sparepart' && (
@@ -282,6 +288,9 @@ export default function EstimateEditor() {
           </div>
         ))}
         {seePrice && <div className="totals">
+          {estimateGroups(items).filter((g) => g.items.length).map((g) => (
+            <div key={g.key} className="muted"><span>{g.title.charAt(0) + g.title.slice(1).toLowerCase()}</span><span>{rupiah(g.items.reduce((t, i) => t + lineTotal(i), 0))}</span></div>
+          ))}
           <div><span>Subtotal</span><span>{rupiah(subtotal)}</span></div>
           <div><span>Diskon total (Rp)</span>
             {editable ? <NumberInput value={est.discount_total} onChange={(x) => setHead({ discount_total: x || 0 })} step={1000} className="r" /> : <span>{rupiah(est.discount_total)}</span>}
@@ -323,8 +332,8 @@ export default function EstimateEditor() {
       )}
 
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
-      {picker === 'part' && <PartPickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
-      {picker === 'jasa' && <ServicePickerModal onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setDirty(true); setPicker(null) }} />}
+      {picker === 'part' && <PartPickerModal section={lastSection} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
+      {picker === 'jasa' && <ServicePickerModal section={lastSection} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
     </div>
   )
 }

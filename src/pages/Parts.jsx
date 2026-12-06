@@ -2,15 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { likeTerm, rupiah } from '../lib/format'
+import { likeTerm, rupiah, SECTIONS, sectionLabel } from '../lib/format'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
 
-const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', ref_sell_price: '', is_active: true }
+const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', ref_sell_price: '', section: 'kabin', is_active: true }
 
 export default function Parts() {
   const { role } = useAuth()
   const [term, setTerm] = useState('')
   const [cat, setCat] = useState('')
+  const [section, setSection] = useState('')
   const [rows, setRows] = useState(null)
   const [cats, setCats] = useState([])
   const [editing, setEditing] = useState(null)
@@ -20,10 +21,11 @@ export default function Parts() {
     let q = supabase.from('parts').select('*').order('name').limit(300)
     if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},brand.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
     if (cat) q = q.eq('category', cat)
+    if (section) q = q.eq('section', section)
     if (!showInactive) q = q.eq('is_active', true)
     const { data } = await q
     setRows(data || [])
-  }, [term, cat, showInactive])
+  }, [term, cat, section, showInactive])
 
   useEffect(() => { const h = setTimeout(load, 250); return () => clearTimeout(h) }, [load])
   useEffect(() => {
@@ -41,19 +43,24 @@ export default function Parts() {
       </PageHead>
       <div className="filters">
         <input className="grow" placeholder="Cari nama, kode, merek, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="Kategori perbaikan">
+          <option value="">Kabin & Boks</option>
+          {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        </select>
         <select value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">Semua kategori</option>
           {cats.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Tampilkan nonaktif</label>
       </div>
-      {!rows ? <Loading /> : !rows.length ? <Empty>{term.trim() || cat ? 'Tidak ada sparepart yang cocok.' : 'Belum ada sparepart.'}</Empty> : (
+      {!rows ? <Loading /> : !rows.length ? <Empty>{term.trim() || cat || section ? 'Tidak ada sparepart yang cocok.' : 'Belum ada sparepart.'}</Empty> : (
         <div className="list">
           {rows.map((p) => {
             const Row = edit ? 'button' : 'div'
             return (
               <Row key={p.id} className={'list-row' + (p.is_active ? '' : ' inactive')} {...(edit ? { type: 'button', onClick: () => setEditing(p) } : {})}>
                 <div className="grow">
+                  <span className={'tag tag-sec-' + (p.section || 'kabin')}>{sectionLabel(p.section)}</span>{' '}
                   <strong>{p.name}</strong>{!p.is_active && <span className="muted"> (nonaktif)</span>}
                   <div className="muted small">{[p.code, p.brand, p.category].filter(Boolean).join(' · ')}</div>
                   {p.compatibility && <div className="small">Cocok: {p.compatibility}</div>}
@@ -86,7 +93,7 @@ function PartModal({ part, categories, onClose, onSaved }) {
     try {
       const payload = {
         code: p.code.trim().toUpperCase(), name: p.name.trim(), brand: p.brand || null, category: p.category?.trim() || null,
-        unit: p.unit || 'pcs', compatibility: p.compatibility || null,
+        unit: p.unit || 'pcs', compatibility: p.compatibility || null, section: p.section || 'kabin',
         ref_sell_price: p.ref_sell_price === '' ? null : Number(p.ref_sell_price), is_active: p.is_active,
       }
       const { error } = isNew
@@ -107,6 +114,11 @@ function PartModal({ part, categories, onClose, onSaved }) {
         <div className="grid-2">
           <Field label="Kode" required><input value={p.code} onChange={up('code')} required /></Field>
           <Field label="Nama" required><input value={p.name} onChange={up('name')} required /></Field>
+          <Field label="Kategori perbaikan" required>
+            <select value={p.section || 'kabin'} onChange={up('section')}>
+              {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </Field>
           <Field label="Merek"><input value={p.brand || ''} onChange={up('brand')} /></Field>
           <Field label="Kategori">
             <input list="part-cats" value={p.category || ''} onChange={up('category')} placeholder="Oli, Rem, Filter…" />

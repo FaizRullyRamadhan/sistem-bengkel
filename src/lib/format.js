@@ -35,3 +35,6 @@ export function toLocalInput(d) {
 export function fromLocalInput(s) {
   return s ? new Date(s).toISOString() : null
 }
+// Kategori perbaikan (katalog sparepart, daftar jasa, baris estimasi)
+export const SECTIONS = [['kabin', 'Kabin'], ['boks', 'Boks']]
+export const sectionLabel = (s) => (s === 'boks' ? 'Boks' : 'Kabin')
