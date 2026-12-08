@@ -3,24 +3,47 @@ import { supabase } from '../lib/supabase'
 import { likeTerm, rupiah, SECTIONS, sectionLabel } from '../lib/format'
 import { Modal } from './ui'
 
+// Daftar jenis mobil yang sudah dipakai di katalog sparepart (urut abjad).
+export async function vehicleMakes() {
+  const { data } = await supabase.from('parts').select('vehicle_make').not('vehicle_make', 'is', null)
+  return [...new Set((data || []).map((x) => x.vehicle_make))].sort()
+}
+
 // Pilih sparepart dari katalog (khusus estimasi, tidak terhubung ke stok gudang).
 // section: kategori awal (kabin / boks). Katalog hanya menampilkan sparepart kategori itu.
-export function PartPickerModal({ onPick, onClose, section: initial = 'kabin' }) {
+// vehicle: kendaraan di estimasi; jika "merek tipe" (mis. HINO 500) atau mereknya cocok dengan
+// jenis mobil di katalog, langsung jadi filter awal.
+export function PartPickerModal({ onPick, onClose, section: initial = 'kabin', vehicle = null }) {
   const [term, setTerm] = useState('')
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
+  const [make, setMake] = useState('')
+  const [makes, setMakes] = useState([])
+
+  useEffect(() => {
+    vehicleMakes().then((list) => {
+      setMakes(list)
+      const norm = (x) => (x || '').trim().replace(/\s+/g, ' ').toUpperCase()
+      const brand = norm(vehicle?.brand)
+      const full = norm([vehicle?.brand, vehicle?.model].filter(Boolean).join(' '))
+      const hit = [full, brand].find((x) => x && list.includes(x))
+        || (brand && list.find((m) => full.startsWith(m + ' ') || m === brand))
+      if (hit) setMake(hit)
+    })
+  }, [vehicle?.brand, vehicle?.model])
 
   // Daftar sparepart hanya muncul setelah pengguna mengetik (tidak ada saran awal)
   useEffect(() => {
     if (!term.trim()) { setRows([]); return }
     const h = setTimeout(async () => {
-      const { data } = await supabase.from('parts').select('*').eq('is_active', true).eq('section', section)
+      let q = supabase.from('parts').select('*').eq('is_active', true).eq('section', section)
         .or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
-        .order('name').limit(40)
+      if (make) q = q.eq('vehicle_make', make)
+      const { data } = await q.order('name').limit(40)
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
-  }, [term, section])
+  }, [term, section, make])
 
   function pick(part) {
     onPick({
@@ -34,14 +57,22 @@ export function PartPickerModal({ onPick, onClose, section: initial = 'kabin' })
   return (
     <Modal title={'Pilih sparepart ' + sectionLabel(section).toLowerCase()} onClose={onClose} wide>
       <SectionSwitch value={section} onChange={setSection} />
-      <input autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
+      <div className="filters">
+        <input className="grow" autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        {makes.length > 0 && (
+          <select value={make} onChange={(e) => setMake(e.target.value)} aria-label="Jenis mobil">
+            <option value="">Semua jenis mobil</option>
+            {makes.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        )}
+      </div>
       <div className="list mt">
-        {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart {sectionLabel(section).toLowerCase()} yang cocok di katalog.</div>}
+        {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart {sectionLabel(section).toLowerCase()}{make ? ' ' + make : ''} yang cocok di katalog.</div>}
         {rows.map((p) => (
           <button key={p.id} className="list-row" onClick={() => pick(p)}>
             <div className="grow">
               <strong>{p.name}</strong>
-              <div className="muted small">{[p.code, p.brand, p.category].filter(Boolean).join(' · ')}</div>
+              <div className="muted small">{[p.code, p.vehicle_make, p.brand, p.category].filter(Boolean).join(' · ')}</div>
             </div>
             <span className="r nowrap">{p.ref_sell_price ? rupiah(p.ref_sell_price) + ' / ' + p.unit : <span className="muted small">harga diisi manual</span>}</span>
           </button>
