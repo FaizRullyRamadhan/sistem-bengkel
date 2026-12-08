@@ -3,15 +3,18 @@ import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { likeTerm, rupiah, SECTIONS, sectionLabel } from '../lib/format'
+import { vehicleMakes } from '../components/ItemPickers'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
 
-const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', ref_sell_price: '', section: 'kabin', is_active: true }
+const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', vehicle_make: '', ref_sell_price: '', section: 'kabin', is_active: true }
 
 export default function Parts() {
   const { role } = useAuth()
   const [term, setTerm] = useState('')
   const [cat, setCat] = useState('')
   const [section, setSection] = useState('')
+  const [make, setMake] = useState('')
+  const [makes, setMakes] = useState([])
   const [rows, setRows] = useState(null)
   const [cats, setCats] = useState([])
   const [editing, setEditing] = useState(null)
@@ -19,19 +22,21 @@ export default function Parts() {
 
   const load = useCallback(async () => {
     let q = supabase.from('parts').select('*').order('name').limit(300)
-    if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},brand.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
+    if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},brand.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)},vehicle_make.ilike.${likeTerm(term)}`)
+    if (make) q = q.eq('vehicle_make', make)
     if (cat) q = q.eq('category', cat)
     if (section) q = q.eq('section', section)
     if (!showInactive) q = q.eq('is_active', true)
     const { data } = await q
     setRows(data || [])
-  }, [term, cat, section, showInactive])
+  }, [term, cat, section, make, showInactive])
 
   useEffect(() => { const h = setTimeout(load, 250); return () => clearTimeout(h) }, [load])
   useEffect(() => {
     supabase.from('parts').select('category').not('category', 'is', null).then(({ data }) => {
       setCats([...new Set((data || []).map((x) => x.category))].sort())
     })
+    vehicleMakes().then(setMakes)
   }, [editing])
 
   const edit = can(role, 'editParts')
@@ -42,10 +47,14 @@ export default function Parts() {
         {edit && <button className="btn btn-primary" onClick={() => setEditing(EMPTY)}>+ Sparepart</button>}
       </PageHead>
       <div className="filters">
-        <input className="grow" placeholder="Cari nama, kode, merek, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <input className="grow" placeholder="Cari nama, kode, merek, jenis mobil, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
         <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="Kategori perbaikan">
           <option value="">Kabin & Boks</option>
           {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+        </select>
+        <select value={make} onChange={(e) => setMake(e.target.value)} aria-label="Jenis mobil">
+          <option value="">Semua jenis mobil</option>
+          {makes.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
         <select value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">Semua kategori</option>
@@ -53,7 +62,7 @@ export default function Parts() {
         </select>
         <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Tampilkan nonaktif</label>
       </div>
-      {!rows ? <Loading /> : !rows.length ? <Empty>{term.trim() || cat || section ? 'Tidak ada sparepart yang cocok.' : 'Belum ada sparepart.'}</Empty> : (
+      {!rows ? <Loading /> : !rows.length ? <Empty>{term.trim() || cat || section || make ? 'Tidak ada sparepart yang cocok.' : 'Belum ada sparepart.'}</Empty> : (
         <div className="list">
           {rows.map((p) => {
             const Row = edit ? 'button' : 'div'
@@ -61,6 +70,7 @@ export default function Parts() {
               <Row key={p.id} className={'list-row' + (p.is_active ? '' : ' inactive')} {...(edit ? { type: 'button', onClick: () => setEditing(p) } : {})}>
                 <div className="grow">
                   <span className={'tag tag-sec-' + (p.section || 'kabin')}>{sectionLabel(p.section)}</span>{' '}
+                  {p.vehicle_make && <><span className="tag">{p.vehicle_make}</span>{' '}</>}
                   <strong>{p.name}</strong>{!p.is_active && <span className="muted"> (nonaktif)</span>}
                   <div className="muted small">{[p.code, p.brand, p.category].filter(Boolean).join(' · ')}</div>
                   {p.compatibility && <div className="small">Cocok: {p.compatibility}</div>}
@@ -74,12 +84,12 @@ export default function Parts() {
           })}
         </div>
       )}
-      {editing && <PartModal part={editing} categories={cats} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
+      {editing && <PartModal part={editing} categories={cats} makes={makes} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load() }} />}
     </div>
   )
 }
 
-function PartModal({ part, categories, onClose, onSaved }) {
+function PartModal({ part, categories, makes, onClose, onSaved }) {
   const toast = useToast()
   const [p, setP] = useState({ ...EMPTY, ...part, ref_sell_price: part.ref_sell_price ?? '' })
   const [busy, setBusy] = useState(false)
@@ -93,7 +103,7 @@ function PartModal({ part, categories, onClose, onSaved }) {
     try {
       const payload = {
         code: p.code.trim().toUpperCase(), name: p.name.trim(), brand: p.brand || null, category: p.category?.trim() || null,
-        unit: p.unit || 'pcs', compatibility: p.compatibility || null, section: p.section || 'kabin',
+        unit: p.unit || 'pcs', vehicle_make: p.vehicle_make?.trim().toUpperCase() || null, compatibility: p.compatibility || null, section: p.section || 'kabin',
         ref_sell_price: p.ref_sell_price === '' ? null : Number(p.ref_sell_price), is_active: p.is_active,
       }
       const { error } = isNew
@@ -118,6 +128,10 @@ function PartModal({ part, categories, onClose, onSaved }) {
             <select value={p.section || 'kabin'} onChange={up('section')}>
               {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
+          </Field>
+          <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
+            <input list="part-makes" value={p.vehicle_make || ''} onChange={up('vehicle_make')} placeholder="HINO 500, ISUZU ELF…" />
+            <datalist id="part-makes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
           </Field>
           <Field label="Merek"><input value={p.brand || ''} onChange={up('brand')} /></Field>
           <Field label="Kategori">

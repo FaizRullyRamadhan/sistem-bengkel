@@ -332,7 +332,7 @@ export default function EstimateEditor() {
       )}
 
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
-      {picker === 'part' && <PartPickerModal section={lastSection} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
+      {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
       {picker === 'jasa' && <ServicePickerModal section={lastSection} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
     </div>
   )
