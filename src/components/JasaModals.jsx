@@ -4,8 +4,8 @@ import { rupiah } from '../lib/format'
 import { Modal, Field, ErrorBox, NumberInput, useToast, confirmDialog } from './ui'
 import { WoSearch } from './StockModals'
 
-// Jasa per nopol yang dihitung ke omzet. Diinput Finance (juga Pemilik / Kepala Bengkel),
-// terpisah dari jasa di estimasi (estimasi hanya untuk tagihan).
+// Biaya jasa per nopol (modal di laporan laba). Diinput Finance (juga Pemilik / Kepala Bengkel),
+// terpisah dari jasa di estimasi (omzet jasa dari estimasi).
 // creator_name: nama pencatat (fungsi di database; daftar akun sendiri hanya bisa dibaca Developer)
 export const JASA_SELECT = `*, creator_name, wo:work_orders(id, number, status, spk_number, finished_at, vehicle:vehicles(plate_number, brand, model))`
 
@@ -66,7 +66,7 @@ export function JasaModal({ entry, wo: initialWo, branchId, onClose, onSaved }) 
 
   const total = Math.round(Number(f.qty || 0) * Number(f.unit_price || 0))
   return (
-    <Modal title={entry ? 'Ubah jasa' : 'Input jasa ke nopol'} onClose={added ? onSaved : onClose}
+    <Modal title={entry ? 'Ubah biaya jasa' : 'Input biaya jasa ke nopol'} onClose={added ? onSaved : onClose}
       footer={<>
         {entry && <button type="button" className="btn btn-danger-o" onClick={remove}>Hapus</button>}
         <button type="button" className="btn" onClick={added ? onSaved : onClose}>{added ? 'Selesai' : 'Batal'}</button>
@@ -91,7 +91,7 @@ export function JasaModal({ entry, wo: initialWo, branchId, onClose, onSaved }) 
           <Field label="Harga (Rp)" required><NumberInput value={f.unit_price} onChange={(v) => setF({ ...f, unit_price: v })} step={1} required /></Field>
         </div>
         <Field label="Catatan"><input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Opsional, mis. nama mekanik / panel" /></Field>
-        <div className="totals"><div className="grand"><span>Jumlah masuk omzet</span><span>{rupiah(total)}</span></div></div>
+        <div className="totals"><div className="grand"><span>Jumlah biaya jasa (modal)</span><span>{rupiah(total)}</span></div></div>
       </form>
     </Modal>
   )

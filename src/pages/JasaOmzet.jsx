@@ -12,7 +12,7 @@ const firstOfMonth = () => today().slice(0, 8) + '01'
 const dayStart = (d) => new Date(d + 'T00:00:00').toISOString()
 const dayEnd = (d) => new Date(new Date(d + 'T00:00:00').getTime() + 86400000).toISOString()
 
-// Input jasa tambahan per nopol (di luar estimasi) yang ditambahkan ke omzet.
+// Input biaya jasa per nopol (mis. upah / borongan): dihitung sebagai modal di laporan laba.
 export default function JasaOmzet() {
   const { role, branch } = useAuth()
   const toast = useToast()
@@ -47,14 +47,14 @@ export default function JasaOmzet() {
 
   return (
     <div>
-      <PageHead title="Input Jasa" sub="Jasa tambahan per nopol yang tidak ada di estimasi. Ditambahkan ke omzet di atas jasa estimasi; tidak masuk tagihan (invoice).">
-        {edit && <button className="btn btn-primary" onClick={() => setModal({})}>+ Input jasa</button>}
+      <PageHead title="Input Jasa" sub="Biaya jasa per nopol (mis. upah mekanik atau borongan). Dihitung sebagai modal di laporan laba; omzet jasa tetap dari estimasi. Tidak masuk tagihan (invoice).">
+        {edit && <button className="btn btn-primary" onClick={() => setModal({})}>+ Input biaya jasa</button>}
       </PageHead>
 
       {edit && missing.length > 0 && (
         <div className="card">
-          <h3 className="section-title">Sudah selesai, jasa belum diinput ({missing.length})</h3>
-          <p className="small muted">Kendaraan selesai dalam 60 hari terakhir yang belum punya jasa. Omzet jasanya masih Rp 0 sampai jasanya diinput.</p>
+          <h3 className="section-title">Sudah selesai, biaya jasa belum diinput ({missing.length})</h3>
+          <p className="small muted">Kendaraan selesai dalam 60 hari terakhir yang belum punya biaya jasa. Modal jasanya masih Rp 0 sampai diinput.</p>
           <div className="list">
             {missing.slice(0, 20).map((x) => (
               <div key={x.id} className="list-row">
@@ -62,7 +62,7 @@ export default function JasaOmzet() {
                   <Link to={'/work-order/' + x.id}><b className="plate">{x.vehicle?.plate_number}</b></Link>{' '}
                   <span className="muted small">{x.number}{x.spk_number ? ' · SPK ' + x.spk_number : ''} · selesai {tanggal(x.finished_at)}</span>
                 </div>
-                <button className="btn btn-sm" onClick={() => setModal({ wo: woOf(x) })}>+ Input jasa</button>
+                <button className="btn btn-sm" onClick={() => setModal({ wo: woOf(x) })}>+ Input biaya jasa</button>
               </div>
             ))}
           </div>
@@ -83,7 +83,7 @@ export default function JasaOmzet() {
             <div className="stat"><b>{nopol}</b><span>Nopol</span></div>
             <div className="stat"><b>{missing.length}</b><span>Selesai, jasa belum diinput</span></div>
           </div>
-          <p className="small muted">Daftar ini menurut tanggal input. Di laporan omzet, jasa dihitung pada tanggal work order <b>Selesai</b>.</p>
+          <p className="small muted">Daftar ini menurut tanggal input. Di laporan omzet & laba, biaya jasa dihitung sebagai modal pada tanggal work order <b>Selesai</b>.</p>
           {!shown.length ? <Empty>{t ? 'Tidak ada jasa yang cocok.' : 'Belum ada jasa yang diinput di periode ini.'}</Empty> : (
             <div className="table-wrap">
               <table className="table">
