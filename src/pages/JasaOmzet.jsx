@@ -12,7 +12,7 @@ const firstOfMonth = () => today().slice(0, 8) + '01'
 const dayStart = (d) => new Date(d + 'T00:00:00').toISOString()
 const dayEnd = (d) => new Date(new Date(d + 'T00:00:00').getTime() + 86400000).toISOString()
 
-// Input jasa per nopol untuk perhitungan omzet (terpisah dari jasa di estimasi).
+// Input jasa tambahan per nopol (di luar estimasi) yang ditambahkan ke omzet.
 export default function JasaOmzet() {
   const { role, branch } = useAuth()
   const toast = useToast()
@@ -47,7 +47,7 @@ export default function JasaOmzet() {
 
   return (
     <div>
-      <PageHead title="Input Jasa" sub="Jasa per nopol yang dihitung ke omzet. Tidak diambil dari estimasi; estimasi hanya untuk tagihan (invoice).">
+      <PageHead title="Input Jasa" sub="Jasa tambahan per nopol yang tidak ada di estimasi. Ditambahkan ke omzet di atas jasa estimasi; tidak masuk tagihan (invoice).">
         {edit && <button className="btn btn-primary" onClick={() => setModal({})}>+ Input jasa</button>}
       </PageHead>
 
