@@ -37,12 +37,13 @@ const monthLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('id-ID
 
 // Omzet & laba per kendaraan (nopol) yang selesai di periode:
 //   Omzet = sparepart & jasa di estimasi yang sudah masuk work order (harga jual estimasi, setelah diskon)
-//           dikurangi diskon total estimasi. Sparepart yang ditandai "tidak diganti" tidak dihitung.
+//           dikurangi diskon total estimasi, ditambah jasa tambahan dari menu Input Jasa (di luar estimasi).
+//           Sparepart "tidak diganti" / jasa "tidak dikerjakan" tidak dihitung.
 //   Modal = harga beli sparepart & material yang dikeluarkan Gudang ke nopol itu.
 //   Laba kotor = omzet - modal.
 //   Beberapa work order nopol yang sama (mis. pengerjaan tambahan) digabung dalam satu baris.
 const KIND_LABEL = { sparepart: 'Sparepart', material: 'Material', jasa: 'Jasa' }
-const F = ['jasa', 'sparepart', 'diskon', 'omzet', 'modal', 'laba']
+const F = ['jasa', 'jasa_tambahan', 'sparepart', 'diskon', 'omzet', 'modal', 'laba']
 const KindTag = ({ kind }) => <span className={'tag ' + (kind === 'jasa' ? 'tag-jasa' : 'tag-cat-' + kind)}>{KIND_LABEL[kind] || kind}</span>
 
 function Revenue() {
@@ -63,7 +64,7 @@ function Revenue() {
       if (r.error || d.error) setError(errMsg(r.error || d.error))
       setLines((d.data || []).map((x) => ({ ...x, qty: Number(x.qty), unit_price: x.unit_price === null ? null : Number(x.unit_price), amount: Number(x.amount), modal: x.modal === null ? null : Number(x.modal) })))
       setRows((r.data || []).map((r) => {
-        const x = { ...r, jasa: Number(r.jasa), sparepart: Number(r.sparepart), diskon: Number(r.diskon), not_replaced: Number(r.not_replaced) }
+        const x = { ...r, jasa: Number(r.jasa), jasa_tambahan: Number(r.jasa_tambahan), sparepart: Number(r.sparepart), diskon: Number(r.diskon), not_replaced: Number(r.not_replaced) }
         x.omzet = x.jasa + x.sparepart - x.diskon
         x.modal = Number(r.modal_sparepart) + Number(r.modal_material)
         x.laba = x.omzet - x.modal
@@ -96,13 +97,15 @@ function Revenue() {
     for (const l of doneLines) (linesBy[l.plate_number] ||= []).push(l)
     const byPlate = Object.values(plates).sort((a, b) => a.done_date.localeCompare(b.done_date) || a.plate.localeCompare(b.plate))
     const noModal = doneLines.filter((l) => l.source === 'gudang' && l.modal === null)
-    const noEstimate = byPlate.filter((v) => !(linesBy[v.plate] || []).some((l) => l.source === 'estimasi'))
+    const noEstimate = byPlate.filter((v) => !(linesBy[v.plate] || []).some((l) => l.source !== 'gudang'))
     return { done, wip, sum, per: Object.values(per), byPlate, linesBy, doneLines, noModal, noEstimate }
   }, [rows, lines, group])
 
   const GROUP_LABEL = { nopol: 'Per kendaraan', rincian: 'Rincian per nopol', hari: 'Per hari', bulan: 'Per bulan' }
   const who = (v) => [...new Set(v.wos.map((w) => w.insurer_name || w.customer_name).filter(Boolean))].join(', ')
-  const lineName = (l) => l.item_name + (l.not_replaced ? ' (tidak diganti)' : '')
+  const notDone = (l) => (l.kind === 'jasa' ? 'tidak dikerjakan' : 'tidak diganti')
+  const lineName = (l) => l.item_name + (l.not_replaced ? ` (${notDone(l)})` : '')
+  const SOURCE = { estimasi: 'Estimasi', input_jasa: 'Jasa tambahan', gudang: 'Gudang' }
   function report() {
     const M = (label) => ({ label, type: 'money' })
     const sumCols = (t) => [t.jasa, t.sparepart, t.diskon, t.omzet, t.modal, t.laba]
@@ -119,7 +122,7 @@ function Revenue() {
       ...common,
       columns: [{ label: 'Selesai', type: 'date' }, { label: 'No. Polisi' }, { label: 'No. WO', excelOnly: true }, { label: 'Sumber' }, { label: 'Jenis' }, { label: 'Sparepart / jasa' },
         { label: 'Qty', type: 'number' }, { label: 'Satuan' }, M('Harga'), M('Omzet'), M('Modal')],
-      rows: data.doneLines.map((l) => [l.done_date, l.plate_number, l.wo_number, l.source === 'gudang' ? 'Gudang (harga beli)' : 'Estimasi (harga jual)',
+      rows: data.doneLines.map((l) => [l.done_date, l.plate_number, l.wo_number, l.source === 'gudang' ? 'Gudang (harga beli)' : SOURCE[l.source] + ' (harga jual)',
         KIND_LABEL[l.kind] || l.kind, lineName(l), l.qty, l.unit, l.unit_price, l.source === 'gudang' ? null : l.amount, l.modal]),
       totals: [null, 'TOTAL', null, null, null, null, null, null, null, data.doneLines.reduce((s, l) => s + l.amount, 0), data.doneLines.reduce((s, l) => s + (l.modal || 0), 0)],
     }
@@ -157,13 +160,14 @@ function Revenue() {
             <div className="stat stat-spk"><b className="stat-money">{rupiah(data.sum.laba)}</b><span>Laba kotor</span></div>
           </div>
           <div className="stat-row stat-row-3">
-            <div className="stat"><b className="stat-money">{rupiah(data.sum.jasa)}</b><span>Jasa (estimasi)</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(data.sum.jasa)}</b><span>Jasa{data.sum.jasa_tambahan > 0 ? ` (termasuk jasa tambahan ${rupiah(data.sum.jasa_tambahan)})` : ''}</span></div>
             <div className="stat"><b className="stat-money">{rupiah(data.sum.sparepart)}</b><span>Sparepart yang diganti (estimasi)</span></div>
             <div className="stat"><b className="stat-money">{rupiah(data.sum.diskon)}</b><span>Diskon estimasi</span></div>
           </div>
           <p className="small muted">
-            Omzet dihitung saat work order <b>Selesai</b>, dari <b>harga jual di estimasi</b>: sparepart + jasa (setelah diskon), tanpa PPN.
-            Sparepart yang ditandai <b>Tidak diganti</b> di halaman work order tidak dihitung.
+            Omzet dihitung saat work order <b>Selesai</b>, dari <b>harga jual di estimasi</b>: sparepart + jasa (setelah diskon), ditambah
+            jasa di luar estimasi dari menu <Link to="/input-jasa">Input Jasa</Link>. Tanpa PPN.
+            Sparepart <b>Tidak diganti</b> dan jasa <b>Tidak dikerjakan</b> (ditandai di halaman work order) tidak dihitung.
             Modal = <b>harga beli</b> sparepart & material yang dikeluarkan Gudang ke nopol itu. Laba kotor = omzet − modal.
           </p>
           {data.noModal.length > 0 && (
@@ -174,7 +178,7 @@ function Revenue() {
           )}
           {data.noEstimate.length > 0 && (
             <div className="alert alert-info small">
-              {data.noEstimate.length} kendaraan selesai belum punya estimasi di work order-nya ({data.noEstimate.slice(0, 5).map((v) => v.plate).join(', ')}), jadi omzetnya Rp 0.
+              {data.noEstimate.length} kendaraan selesai belum punya estimasi atau jasa tambahan di work order-nya ({data.noEstimate.slice(0, 5).map((v) => v.plate).join(', ')}), jadi omzetnya Rp 0.
             </div>
           )}
           {!data.done.length ? <Empty>Belum ada kendaraan selesai di periode ini.</Empty> : group === 'nopol' ? (
@@ -190,7 +194,7 @@ function Revenue() {
                     {data.byPlate.map((v) => {
                       const last = v.wos[v.wos.length - 1]
                       const ls = data.linesBy[v.plate] || []
-                      const sold = ls.filter((l) => l.source === 'estimasi')
+                      const sold = ls.filter((l) => l.source !== 'gudang')
                       const used = ls.filter((l) => l.source === 'gudang')
                       return (
                         <Fragment key={v.plate}>
@@ -207,7 +211,7 @@ function Revenue() {
                               <td colSpan={7}>
                                 {!ls.length ? <span className="muted small">Belum ada estimasi atau barang dari gudang untuk nopol ini.</span> : (
                                   <>
-                                    <div className="small"><b>Dijual (harga estimasi)</b></div>
+                                    <div className="small"><b>Dijual (harga estimasi & jasa tambahan)</b></div>
                                     {!sold.length ? <p className="muted small">Belum ada estimasi.</p> : (
                                       <table className="table table-sub">
                                         <thead><tr><th>Jenis</th><th>Sparepart / jasa</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Jumlah</th></tr></thead>
@@ -216,7 +220,8 @@ function Revenue() {
                                             <tr key={i} className={l.not_replaced ? 'inactive' : ''}>
                                               <td><KindTag kind={l.kind} /></td>
                                               <td>{l.item_name}{v.wos.length > 1 && <span className="muted small"> · {l.wo_number}</span>}
-                                                {l.not_replaced && <span className="warn-text small"> · tidak diganti, tidak dihitung</span>}</td>
+                                                {l.source === 'input_jasa' && <span className="muted small"> · jasa tambahan</span>}
+                                                {l.not_replaced && <span className="warn-text small"> · {notDone(l)}, tidak dihitung</span>}</td>
                                               <td className="r nowrap">{num(l.qty)} {l.unit || ''}</td>
                                               <td className="r nowrap">{rupiah(l.unit_price)}</td>
                                               <td className="r nowrap">{rupiah(l.amount)}</td>
@@ -265,8 +270,8 @@ function Revenue() {
                       <tr key={i} className={l.not_replaced ? 'inactive' : ''}>
                         <td className="nowrap">{tanggal(l.done_date)}</td>
                         <td><Link to={'/work-order/' + l.work_order_id}><b className="plate">{l.plate_number}</b></Link></td>
-                        <td className="small nowrap">{l.source === 'gudang' ? 'Gudang' : 'Estimasi'}</td>
-                        <td><KindTag kind={l.kind} /> {l.item_name}{l.not_replaced && <span className="warn-text small"> · tidak diganti</span>}</td>
+                        <td className="small nowrap">{SOURCE[l.source] || l.source}</td>
+                        <td><KindTag kind={l.kind} /> {l.item_name}{l.not_replaced && <span className="warn-text small"> · {notDone(l)}</span>}</td>
                         <td className="r nowrap">{num(l.qty)} {l.unit || ''}</td>
                         <td className="r nowrap">{l.unit_price === null ? '–' : rupiah(l.unit_price)}</td>
                         <td className="r nowrap">{l.source === 'gudang' ? '–' : rupiah(l.amount)}</td>
@@ -297,7 +302,7 @@ function Revenue() {
           {data.wip.length > 0 && (
             <>
               <h3 className="section-title mt">Masih dikerjakan (belum masuk omzet)</h3>
-              <p className="small muted">Kendaraan ini sudah punya estimasi atau barang dari gudang. Nilainya masuk omzet saat work order Selesai.</p>
+              <p className="small muted">Kendaraan ini sudah punya estimasi, jasa tambahan, atau barang dari gudang. Nilainya masuk omzet saat work order Selesai.</p>
               <div className="list">
                 {data.wip.map((r) => (
                   <Link key={r.work_order_id} to={'/work-order/' + r.work_order_id} className="list-row">

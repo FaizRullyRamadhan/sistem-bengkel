@@ -44,7 +44,7 @@ const RULES = {
   payInvoices:    [P, FI],
   viewInvoicePayments: [P, KB, FI],
   viewReports:    [P, KB, FI],
-  viewJasaOmzet:  [P, KB, FI],   // jasa per nopol yang dihitung ke omzet (bukan dari estimasi)
+  viewJasaOmzet:  [P, KB, FI],   // jasa tambahan per nopol di luar estimasi (ditambahkan ke omzet)
   editJasaOmzet:  [P, KB, FI],
   editMechanics:  [P, KB],
   settings:       [P],

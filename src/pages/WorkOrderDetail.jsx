@@ -10,6 +10,7 @@ import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast, confirmDialog } from '../components/ui'
 import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
+import { JasaModal, JASA_SELECT, deleteJasa } from '../components/JasaModals'
 import { StockOutModal, StockOutEditModal, CategoryTag, cancelStockOut } from '../components/StockModals'
 import { PayBadge } from '../lib/finance'
 
@@ -114,13 +115,14 @@ export default function WorkOrderDetail() {
     window.open(data.signedUrl, '_blank', 'noopener')
   }
 
-  // Pemilik / Kepala Bengkel / Finance menandai sparepart estimasi yang tidak jadi diganti (tidak masuk omzet)
+  // Pemilik / Kepala Bengkel / Finance menandai sparepart yang tidak jadi diganti / jasa yang tidak jadi dikerjakan (tidak masuk omzet)
   const markParts = can(role, 'viewReports') && w.status !== 'batal'
   async function setReplaced(i, replaced) {
     setError('')
     const { error } = await supabase.rpc('set_wo_item_replaced', { p_item: i.id, p_replaced: replaced })
     if (error) return setError(errMsg(error))
-    toast(replaced ? `${i.description}: diganti, masuk omzet` : `${i.description}: tidak diganti, tidak masuk omzet`)
+    const [yes, no] = i.item_type === 'jasa' ? ['dikerjakan', 'tidak dikerjakan'] : ['diganti', 'tidak diganti']
+    toast(replaced ? `${i.description}: ${yes}, masuk omzet` : `${i.description}: ${no}, tidak masuk omzet`)
     load()
   }
 
@@ -247,7 +249,7 @@ export default function WorkOrderDetail() {
           </div>
         </div>
         <p className="small muted">Harga jual di estimasi dipakai untuk tagihan (invoice) dan omzet. Modalnya dari harga beli <b>Barang dari gudang</b> di bawah.
-          {markParts && <> Sparepart yang tidak jadi diganti, tandai <b>Tidak diganti</b> supaya tidak masuk omzet (tagihan tidak berubah).</>}</p>
+          {markParts && <> Sparepart yang tidak jadi diganti atau jasa yang tidak jadi dikerjakan, tandai <b>Tidak diganti</b> / <b>Tidak dikerjakan</b> supaya tidak masuk omzet (tagihan tidak berubah). Jasa di luar estimasi diisi di <b>Jasa tambahan</b>.</>}</p>
         {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
           <div key={g.key} className="wo-group">
             <div className="wo-group-head">
@@ -267,15 +269,15 @@ export default function WorkOrderDetail() {
                     {g.items.map((i) => (
                       <tr key={i.id} className={i.not_replaced ? 'inactive' : ''}>
                         <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}
-                          {i.not_replaced && <> <span className="badge badge-st-batal">Tidak diganti</span></>}</td>
+                          {i.not_replaced && <> <span className="badge badge-st-batal">{i.item_type === 'jasa' ? 'Tidak dikerjakan' : 'Tidak diganti'}</span></>}</td>
                         <td className="r">{num(i.qty)} {i.unit || ''}</td>
                         {seePrice && <>
                           <td className="r">{rupiah(i.unit_price)}</td>
                           <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
                         </>}
-                        {markParts && <td className="r nowrap">{i.item_type === 'sparepart' && (i.not_replaced
-                          ? <button className="btn btn-sm" onClick={() => setReplaced(i, true)}>Diganti</button>
-                          : <button className="btn btn-sm" onClick={() => setReplaced(i, false)}>Tidak diganti</button>)}</td>}
+                        {markParts && <td className="r nowrap">{i.not_replaced
+                          ? <button className="btn btn-sm" onClick={() => setReplaced(i, true)}>{i.item_type === 'jasa' ? 'Dikerjakan' : 'Diganti'}</button>
+                          : <button className="btn btn-sm" onClick={() => setReplaced(i, false)}>{i.item_type === 'jasa' ? 'Tidak dikerjakan' : 'Tidak diganti'}</button>}</td>}
                       </tr>
                     ))}
                     {seePrice && <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td>{markParts && <td />}</tr>}
@@ -295,6 +297,7 @@ export default function WorkOrderDetail() {
         )}
       </div>
 
+      <WoJasa w={w} />
       <WoStock w={w} />
 
       <div className="card">
@@ -473,6 +476,62 @@ function groupItems(items, ests) {
   const rest = items.filter((i) => !i.source_estimate_number || !known.has(i.source_estimate_number))
   if (rest.length) groups.push({ key: '_lain', label: 'Tambahan di work order', est: null, items: rest })
   return groups
+}
+
+// Jasa tambahan di luar estimasi yang diinput untuk nopol ini (ditambahkan ke omzet).
+function WoJasa({ w }) {
+  const { role, branch } = useAuth()
+  const toast = useToast()
+  const [rows, setRows] = useState(null)
+  const [modal, setModal] = useState(null) // { entry? }
+  const see = can(role, 'viewJasaOmzet')
+  const load = useCallback(async () => {
+    const { data } = await supabase.from('wo_jasa').select(JASA_SELECT).eq('work_order_id', w.id).order('created_at')
+    setRows(data || [])
+  }, [w.id])
+  useEffect(() => { if (see) load() }, [load, see])
+  if (!see) return null
+
+  const edit = can(role, 'editJasaOmzet') && w.status !== 'batal'
+  const total = (rows || []).reduce((s, r) => s + Number(r.amount), 0)
+  async function remove(r) { if (await deleteJasa(r, toast)) load() }
+
+  return (
+    <div className="card">
+      <div className="section-head tight">
+        <h3 className="section-title">Jasa tambahan (di luar estimasi)</h3>
+        {edit && <button className="btn btn-primary btn-sm" onClick={() => setModal({})}>+ Jasa tambahan</button>}
+      </div>
+      <p className="small muted">Jasa yang dikerjakan tetapi tidak ada di estimasi. Nilainya ditambahkan ke omzet saat work order Selesai, di atas jasa estimasi. Tidak masuk tagihan (invoice).</p>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada jasa tambahan untuk nopol ini.</p> : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>Jasa</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Jumlah</th>{edit && <th />}</tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.description}<div className="small muted">{[tanggal(r.created_at), r.creator_name, r.notes].filter(Boolean).join(' · ')}</div></td>
+                  <td className="r">{num(r.qty)}</td>
+                  <td className="r nowrap">{rupiah(r.unit_price)}</td>
+                  <td className="r nowrap">{rupiah(r.amount)}</td>
+                  {edit && <td className="r nowrap">
+                    <button className="btn btn-sm" onClick={() => setModal({ entry: r })}>Ubah</button>
+                    <button className="btn btn-sm btn-danger-o" onClick={() => remove(r)}>Hapus</button>
+                  </td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {rows?.length > 0 && <div className="totals"><div className="grand"><span>Total jasa</span><span>{rupiah(total)}</span></div></div>}
+      {modal && (
+        <JasaModal entry={modal.entry} branchId={branch.id}
+          wo={modal.entry ? undefined : { work_order_id: w.id, number: w.number, plate_number: w.vehicle?.plate_number, status: w.status, customer_name: w.customer?.name }}
+          onClose={() => setModal(null)} onSaved={() => { setModal(null); load() }} />
+      )}
+    </div>
+  )
 }
 
 // Sparepart & material yang dikeluarkan Gudang ke work order ini (harga belinya = modal di laporan laba).
