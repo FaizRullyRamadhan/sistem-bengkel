@@ -249,7 +249,7 @@ export default function WorkOrderDetail() {
           </div>
         </div>
         <p className="small muted">Harga jual di estimasi dipakai untuk tagihan (invoice) dan omzet. Modalnya dari harga beli <b>Barang dari gudang</b> di bawah.
-          {markParts && <> Sparepart yang tidak jadi diganti atau jasa yang tidak jadi dikerjakan, tandai <b>Tidak diganti</b> / <b>Tidak dikerjakan</b> supaya tidak masuk omzet (tagihan tidak berubah). Jasa di luar estimasi diisi di <b>Jasa tambahan</b>.</>}</p>
+          {markParts && <> Sparepart yang tidak jadi diganti atau jasa yang tidak jadi dikerjakan, tandai <b>Tidak diganti</b> / <b>Tidak dikerjakan</b> supaya tidak masuk omzet (tagihan tidak berubah). Biaya jasa (modal) diisi di <b>Biaya jasa</b> di bawah.</>}</p>
         {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
           <div key={g.key} className="wo-group">
             <div className="wo-group-head">
@@ -478,7 +478,7 @@ function groupItems(items, ests) {
   return groups
 }
 
-// Jasa tambahan di luar estimasi yang diinput untuk nopol ini (ditambahkan ke omzet).
+// Biaya jasa yang diinput untuk nopol ini (mis. upah / borongan): dihitung sebagai modal, bukan omzet.
 function WoJasa({ w }) {
   const { role, branch } = useAuth()
   const toast = useToast()
@@ -499,11 +499,11 @@ function WoJasa({ w }) {
   return (
     <div className="card">
       <div className="section-head tight">
-        <h3 className="section-title">Jasa tambahan (di luar estimasi)</h3>
-        {edit && <button className="btn btn-primary btn-sm" onClick={() => setModal({})}>+ Jasa tambahan</button>}
+        <h3 className="section-title">Biaya jasa (modal)</h3>
+        {edit && <button className="btn btn-primary btn-sm" onClick={() => setModal({})}>+ Biaya jasa</button>}
       </div>
-      <p className="small muted">Jasa yang dikerjakan tetapi tidak ada di estimasi. Nilainya ditambahkan ke omzet saat work order Selesai, di atas jasa estimasi. Tidak masuk tagihan (invoice).</p>
-      {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada jasa tambahan untuk nopol ini.</p> : (
+      <p className="small muted">Biaya jasa untuk kendaraan ini (mis. upah mekanik atau borongan). Dihitung sebagai modal di laporan laba, bukan omzet. Omzet jasa tetap dari estimasi. Tidak masuk tagihan (invoice).</p>
+      {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada biaya jasa untuk nopol ini.</p> : (
         <div className="table-wrap">
           <table className="table">
             <thead><tr><th>Jasa</th><th className="r">Qty</th><th className="r">Harga</th><th className="r">Jumlah</th>{edit && <th />}</tr></thead>
@@ -524,7 +524,7 @@ function WoJasa({ w }) {
           </table>
         </div>
       )}
-      {rows?.length > 0 && <div className="totals"><div className="grand"><span>Total jasa</span><span>{rupiah(total)}</span></div></div>}
+      {rows?.length > 0 && <div className="totals"><div className="grand"><span>Total biaya jasa</span><span>{rupiah(total)}</span></div></div>}
       {modal && (
         <JasaModal entry={modal.entry} branchId={branch.id}
           wo={modal.entry ? undefined : { work_order_id: w.id, number: w.number, plate_number: w.vehicle?.plate_number, status: w.status, customer_name: w.customer?.name }}
