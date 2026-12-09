@@ -1,7 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import {
-  SquareKanban, ClipboardList, Calculator, ReceiptText, Wrench, ChartColumn, Users, Car, BookOpen,
+  SquareKanban, ClipboardList, Calculator, ReceiptText, ChartColumn, Users, Car, BookOpen,
   Warehouse, ShoppingCart, Truck, ListChecks, HardHat, FileCog, Settings, Menu, LogOut,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
@@ -16,7 +16,6 @@ const MENU = [
   ] },
   { group: 'Keuangan', items: [
     { to: '/invoice', label: 'Invoice', icon: ReceiptText, perm: 'viewInvoices' },
-    { to: '/input-jasa', label: 'Input Jasa', icon: Wrench, perm: 'viewJasaOmzet' },
     { to: '/laporan', label: 'Laporan', icon: ChartColumn, perm: 'viewReports' },
   ] },
   { group: 'Data & gudang', items: [
