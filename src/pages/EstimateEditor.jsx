@@ -9,7 +9,7 @@ import { VEHICLE_SELECT, finishedVehicleIds } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
-import { PartPickerModal, ServicePickerModal, lineTotal, estimateGroups } from '../components/ItemPickers'
+import { PartPickerModal, ServicePickerModal, lineTotal, estimateGroups, partKey, partHistoryForVehicle, historyText } from '../components/ItemPickers'
 import EstimatePreview from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, LetterheadOptions } from '../lib/letterhead'
 
@@ -34,6 +34,7 @@ export default function EstimateEditor() {
   const [error, setError] = useState('')
   const [dirty, setDirty] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [partHistory, setPartHistory] = useState(null) // sparepart yang pernah dipasang di kendaraan ini
   const kops = useLetterheads(est?.branch_id || branch.id)
 
   const load = useCallback(async () => {
@@ -78,6 +79,15 @@ export default function EstimateEditor() {
 
   useEffect(() => { load() }, [load])
 
+  const vehicleId = est?.vehicle?.id
+  const estNumber = est?.number
+  useEffect(() => {
+    let live = true
+    setPartHistory(null)
+    if (vehicleId) partHistoryForVehicle(vehicleId, estNumber).then((m) => live && setPartHistory(m))
+    return () => { live = false }
+  }, [vehicleId, estNumber])
+
   const subtotal = useMemo(() => items.reduce((s, i) => s + lineTotal(i), 0), [items])
   const total = Math.max(subtotal - Number(est?.discount_total || 0), 0)
 
@@ -88,6 +98,9 @@ export default function EstimateEditor() {
   const seePrice = can(role, 'viewSellPrice') // Gudang melihat isi estimasi tanpa harga
   const setHead = (patch) => { setEst({ ...est, ...patch }); setDirty(true) }
   const setItem = (idx, patch) => { setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it))); setDirty(true) }
+  // Indeks baris sparepart yang sama dengan baris sebelumnya (dobel di estimasi ini)
+  const dupRows = new Set()
+  items.forEach((it, i) => { const k = partKey(it); if (k && items.findIndex((x) => partKey(x) === k) < i) dupRows.add(i) })
   const removeItem = (idx) => { setItems(items.filter((_, i) => i !== idx)); setDirty(true) }
   const move = (idx, d) => {
     const j = idx + d
@@ -263,6 +276,8 @@ export default function EstimateEditor() {
               {it.item_type === 'sparepart' && (
                 <div className="muted small item-sub">
                   {it.part_id ? it._code || 'Katalog' : 'Di luar katalog'}
+                  {dupRows.has(idx) && <> · <span className="warn-text">Dobel, sudah ada di baris {items.findIndex((x) => partKey(x) === partKey(it)) + 1}</span></>}
+                  {partHistory?.get(partKey(it)) && <> · <span className="warn-text">{historyText(partHistory.get(partKey(it)))}</span></>}
                 </div>
               )}
             </div>
@@ -332,7 +347,8 @@ export default function EstimateEditor() {
       )}
 
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
-      {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
+      {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} existing={items} history={partHistory}
+        onAddQty={(idx) => { setItem(idx, { qty: Number(items[idx].qty || 0) + 1 }); setPicker(null) }} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
       {picker === 'jasa' && <ServicePickerModal section={lastSection} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
     </div>
   )
