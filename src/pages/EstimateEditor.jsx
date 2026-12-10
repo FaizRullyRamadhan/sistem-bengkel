@@ -35,6 +35,7 @@ export default function EstimateEditor() {
   const [dirty, setDirty] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [partHistory, setPartHistory] = useState(null) // sparepart yang pernah dipasang di kendaraan ini
+  const [bulkDisc, setBulkDisc] = useState({ sparepart: 0, jasa: 0 }) // diskon % untuk semua part / semua jasa
   const kops = useLetterheads(est?.branch_id || branch.id)
 
   const load = useCallback(async () => {
@@ -64,7 +65,7 @@ export default function EstimateEditor() {
         setError(`Kendaraan ${head.vehicle.plate_number} sudah selesai dikerjakan (menunggu diambil), jadi tidak bisa dibuatkan estimasi baru. Estimasi baru bisa dibuat setelah kendaraan diambil.`)
         Object.assign(head, NO_LINK, { vehicle: null })
       }
-      setEst(head); setItems([]); setVersions([]); setDirty(false)
+      setEst(head); setItems([]); setVersions([]); setDirty(false); setBulkDisc({ sparepart: 0, jasa: 0 })
       return
     }
     const { data, error } = await supabase.from('estimates').select(EST_SELECT).eq('id', id).single()
@@ -72,6 +73,7 @@ export default function EstimateEditor() {
     const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code }))
     setEst({ ...data, km: data.km ?? '', ...insuranceFrom(data), complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
     setItems(its)
+    setBulkDisc({ sparepart: commonDiscount(its, 'sparepart'), jasa: commonDiscount(its, 'jasa') })
     setDirty(false)
     const { data: vs } = await supabase.from('estimates').select('id, revision, status, total, created_at').eq('number', data.number).eq('branch_id', data.branch_id).order('revision')
     setVersions(vs || [])
@@ -101,6 +103,20 @@ export default function EstimateEditor() {
   // Indeks baris sparepart yang sama dengan baris sebelumnya (dobel di estimasi ini)
   const dupRows = new Set()
   items.forEach((it, i) => { const k = partKey(it); if (k && items.findIndex((x) => partKey(x) === k) < i) dupRows.add(i) })
+  // Pasang diskon yang sama ke semua baris part / jasa. Tiap baris tetap bisa diubah atau dinolkan sendiri.
+  const applyBulk = (type) => {
+    const d = Math.min(100, Number(bulkDisc[type]) || 0)
+    const n = items.filter((it) => it.item_type === type).length
+    if (!n) return toast(`Belum ada baris ${type === 'sparepart' ? 'sparepart' : 'jasa'}.`, 'error')
+    setItems(items.map((it) => (it.item_type === type ? { ...it, discount_percent: d } : it)))
+    setDirty(true)
+    toast(d ? `Diskon ${num(d)}% dipasang ke ${n} baris ${type === 'sparepart' ? 'part' : 'jasa'}` : `Diskon ${n} baris ${type === 'sparepart' ? 'part' : 'jasa'} dihapus`)
+  }
+  // Baris baru ikut diskon semua part / jasa yang sedang berlaku
+  const addItem = (it) => {
+    setItems([...items, { ...it, discount_percent: Math.min(100, Number(bulkDisc[it.item_type]) || 0) }])
+    setLastSection(it.section); setDirty(true); setPicker(null)
+  }
   const removeItem = (idx) => { setItems(items.filter((_, i) => i !== idx)); setDirty(true) }
   const move = (idx, d) => {
     const j = idx + d
@@ -256,6 +272,20 @@ export default function EstimateEditor() {
         )}
       </div>
 
+      {editable && seePrice && (
+        <div className="bulk-disc">
+          {[['sparepart', 'Diskon semua part'], ['jasa', 'Diskon semua jasa']].map(([type, label]) => (
+            <div key={type} className="bulk-disc-row">
+              <span>{label}</span>
+              <NumberInput value={bulkDisc[type]} onChange={(x) => setBulkDisc({ ...bulkDisc, [type]: Math.min(100, x || 0) })} max={100} aria-label={label + ' (%)'} />
+              <span className="muted">%</span>
+              <button className="btn btn-sm" onClick={() => applyBulk(type)}>Terapkan</button>
+            </div>
+          ))}
+          <div className="muted small">Diskon dipasang ke semua baris dan baris baru. Disc % tiap baris tetap bisa diubah atau dikosongkan.</div>
+        </div>
+      )}
+
       <div className={'items' + (seePrice ? '' : ' no-price')}>
         <div className="item-head">
           <span>Keterangan</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
@@ -348,10 +378,16 @@ export default function EstimateEditor() {
 
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
       {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} existing={items} history={partHistory}
-        onAddQty={(idx) => { setItem(idx, { qty: Number(items[idx].qty || 0) + 1 }); setPicker(null) }} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
-      {picker === 'jasa' && <ServicePickerModal section={lastSection} onClose={() => setPicker(null)} onPick={(it) => { setItems([...items, it]); setLastSection(it.section); setDirty(true); setPicker(null) }} />}
+        onAddQty={(idx) => { setItem(idx, { qty: Number(items[idx].qty || 0) + 1 }); setPicker(null) }} onClose={() => setPicker(null)} onPick={addItem} />}
+      {picker === 'jasa' && <ServicePickerModal section={lastSection} onClose={() => setPicker(null)} onPick={addItem} />}
     </div>
   )
+}
+
+// Diskon yang sama di semua baris satu jenis (untuk mengisi ulang kolom diskon semua part / jasa)
+function commonDiscount(items, type) {
+  const ds = items.filter((i) => i.item_type === type).map((i) => Number(i.discount_percent) || 0)
+  return ds.length && ds.every((d) => d === ds[0]) ? ds[0] : 0
 }
 
 async function woHasEstimate(woId) {

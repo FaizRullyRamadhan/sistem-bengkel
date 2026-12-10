@@ -584,3 +584,9 @@ a.stat { text-decoration: none !important; }
 .item-desc select.item-section { width: auto; min-width: 0; padding: 2px 24px 2px 8px; font-size: .75rem; min-height: 26px; background-position: right 4px center; }
 .tag-sec-kabin { background: var(--surface-3); color: var(--ink-2); }
 .tag-sec-boks { background: var(--info-bg); color: #2b4f86; }
+
+/* Diskon semua part / jasa di estimasi */
+.bulk-disc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); }
+.bulk-disc-row { display: flex; align-items: center; gap: 8px; }
+.bulk-disc-row input { width: 72px; text-align: right; }
+.bulk-disc > .small { flex-basis: 100%; }
