@@ -1,7 +1,44 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { likeTerm, rupiah, SECTIONS, sectionLabel } from '../lib/format'
+import { likeTerm, rupiah, tanggal, num, SECTIONS, sectionLabel } from '../lib/format'
 import { Modal } from './ui'
+
+// Kunci untuk mengenali sparepart yang sama: sparepart katalog lewat part_id,
+// sparepart di luar katalog lewat keterangannya (huruf besar/kecil & spasi diabaikan).
+export function partKey(it) {
+  if (!it || it.item_type !== 'sparepart') return null
+  if (it.part_id) return 'p:' + it.part_id
+  const d = (it.description || '').trim().replace(/\s+/g, ' ').toLowerCase()
+  return d ? 'd:' + d : null
+}
+
+// Riwayat sparepart yang pernah dipasang di kendaraan ini: dari estimasi lain (versi terakhir)
+// yang sudah Masuk WO. Hasil: Map partKey -> [{ number, date }] (terbaru dulu).
+export async function partHistoryForVehicle(vehicleId, excludeNumber = null) {
+  const map = new Map()
+  if (!vehicleId) return map
+  const { data } = await supabase.from('estimate_items')
+    .select('part_id, item_type, description, estimate:estimates!inner(number, estimate_date, status, is_latest, vehicle_id)')
+    .eq('item_type', 'sparepart')
+    .eq('estimate.vehicle_id', vehicleId).eq('estimate.status', 'disetujui').eq('estimate.is_latest', true)
+  for (const r of data || []) {
+    if (!r.estimate || (excludeNumber && r.estimate.number === excludeNumber)) continue
+    const k = partKey(r)
+    if (!k) continue
+    const list = map.get(k) || []
+    if (!list.some((x) => x.number === r.estimate.number)) list.push({ number: r.estimate.number, date: r.estimate.estimate_date })
+    map.set(k, list)
+  }
+  for (const list of map.values()) list.sort((a, b) => String(b.date).localeCompare(String(a.date)))
+  return map
+}
+
+// Teks singkat riwayat pemasangan, mis. "Pernah dipasang 12 Nov 2026 (EST-0012)"
+export function historyText(list) {
+  if (!list?.length) return ''
+  const [last] = list
+  return `Pernah dipasang di kendaraan ini ${tanggal(last.date)}${last.number ? ` (${last.number})` : ''}${list.length > 1 ? `, total ${list.length}×` : ''}`
+}
 
 // Daftar jenis mobil yang sudah dipakai di katalog sparepart (urut abjad).
 export async function vehicleMakes() {
@@ -13,8 +50,12 @@ export async function vehicleMakes() {
 // section: kategori awal (kabin / boks). Katalog hanya menampilkan sparepart kategori itu.
 // vehicle: kendaraan di estimasi; jika "merek tipe" (mis. HINO 500) atau mereknya cocok dengan
 // jenis mobil di katalog, langsung jadi filter awal.
-export function PartPickerModal({ onPick, onClose, section: initial = 'kabin', vehicle = null }) {
+// existing: baris estimasi saat ini. Sparepart yang sudah ada diberi tanda, dan saat dipilih lagi
+// pengguna memilih: tambah qty baris lama (onAddQty(index)) atau tetap buat baris baru.
+// history: hasil partHistoryForVehicle, untuk info "pernah dipasang di kendaraan ini".
+export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], history = null, section: initial = 'kabin', vehicle = null }) {
   const [term, setTerm] = useState('')
+  const [dup, setDup] = useState(null) // { item, idx } menunggu pilihan pengguna
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
   const [make, setMake] = useState('')
@@ -45,14 +86,41 @@ export function PartPickerModal({ onPick, onClose, section: initial = 'kabin', v
     return () => clearTimeout(h)
   }, [term, section, make])
 
+  const findExisting = (it) => { const k = partKey(it); return k ? existing.findIndex((x) => partKey(x) === k) : -1 }
+  const histOf = (it) => history?.get(partKey(it))
+
+  function choose(item) {
+    const idx = findExisting(item)
+    if (idx >= 0) return setDup({ item, idx })
+    onPick(item)
+  }
   function pick(part) {
-    onPick({
+    choose({
       item_type: 'sparepart', part_id: part.id, batch_id: null, service_id: null,
       description: part.name, unit: part.unit, qty: 1,
       unit_price: Number(part.ref_sell_price || 0), discount_percent: 0, _code: part.code, section: part.section || section,
     })
   }
   const base = { item_type: 'sparepart', part_id: null, batch_id: null, service_id: null, unit: 'pcs', qty: 1, discount_percent: 0, unit_price: 0, section }
+
+  if (dup) {
+    const old = existing[dup.idx]
+    const hist = histOf(dup.item)
+    return (
+      <Modal title="Sparepart sudah ada di estimasi" onClose={onClose} size="sm"
+        footer={<>
+          <button type="button" className="btn" onClick={() => setDup(null)}>Batal</button>
+          <button type="button" className="btn" onClick={() => onPick(dup.item)}>Tetap buat baris baru</button>
+          <button type="button" className="btn btn-primary" autoFocus onClick={() => onAddQty?.(dup.idx)}>Tambah qty jadi {num(Number(old.qty || 0) + 1)}</button>
+        </>}>
+        <div className="dialog-msg">
+          <strong>{dup.item.description}</strong> sudah ada di baris {dup.idx + 1} ({sectionLabel(old.section).toLowerCase()}, qty {num(old.qty)} {old.unit || ''}).
+          Mau tambah qty baris itu, atau tetap buat baris baru?
+        </div>
+        {hist && <div className="alert alert-warn mt small">{historyText(hist)}.</div>}
+      </Modal>
+    )
+  }
 
   return (
     <Modal title={'Pilih sparepart ' + sectionLabel(section).toLowerCase()} onClose={onClose} wide>
@@ -68,16 +136,23 @@ export function PartPickerModal({ onPick, onClose, section: initial = 'kabin', v
       </div>
       <div className="list mt">
         {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart {sectionLabel(section).toLowerCase()}{make ? ' ' + make : ''} yang cocok di katalog.</div>}
-        {rows.map((p) => (
+        {rows.map((p) => {
+          const it = { item_type: 'sparepart', part_id: p.id }
+          const inEst = findExisting(it) >= 0
+          const hist = histOf(it)
+          return (
           <button key={p.id} className="list-row" onClick={() => pick(p)}>
             <div className="grow">
               <strong>{p.name}</strong>
+              {inEst && <> <span className="badge badge-nospk">Sudah ada di estimasi</span></>}
               <div className="muted small">{[p.code, p.vehicle_make, p.brand, p.category].filter(Boolean).join(' · ')}</div>
+              {hist && <div className="warn-text small">{historyText(hist)}</div>}
             </div>
             <span className="r nowrap">{p.ref_sell_price ? rupiah(p.ref_sell_price) + ' / ' + p.unit : <span className="muted small">harga diisi manual</span>}</span>
           </button>
-        ))}
-        <button className="list-row" onClick={() => onPick({ ...base, description: term.trim() })}>
+          )
+        })}
+        <button className="list-row" onClick={() => choose({ ...base, description: term.trim() })}>
           <div className="grow"><strong>+ Sparepart {sectionLabel(section).toLowerCase()} lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
         </button>
       </div>
