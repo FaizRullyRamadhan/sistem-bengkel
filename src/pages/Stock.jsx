@@ -3,8 +3,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { num, rupiah } from '../lib/format'
+import { num, rupiah, tanggal, today } from '../lib/format'
 import { PageHead, Empty, Loading } from '../components/ui'
+import { ReportButtons } from '../components/Preview'
 import { CATEGORY, CategoryTag, ItemModal, StockInModal, StockOutModal, fetchItemStock } from '../components/StockModals'
 
 export default function Stock() {
@@ -95,6 +96,17 @@ export default function Stock() {
         <input className="grow" placeholder="Cari nama, kode, merek…" value={term} onChange={(e) => setTerm(e.target.value)} />
         <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Tampilkan nonaktif</label>
         {lowOnly && <button className="btn btn-sm" onClick={() => setParam('filter', '')}>Tampilkan semua</button>}
+        {rows.length > 0 && <ReportButtons report={() => ({
+          title: 'Daftar stok gudang', fileName: `gudang_${today()}`,
+          subtitle: [cat ? CATEGORY[cat] : 'Semua kategori', lowOnly ? 'di bawah stok minimum' : '', t ? `pencarian "${term.trim()}"` : '', 'per ' + tanggal(today())].filter(Boolean).join(' · '),
+          columns: [{ label: 'Kode' }, { label: 'Nama' }, { label: 'Merek' }, { label: 'Kategori' }, { label: 'Stok', type: 'number' }, { label: 'Satuan' },
+            { label: 'Min', type: 'number' }, { label: 'Batch', type: 'number' }, ...(canBuy ? [{ label: 'Nilai stok (harga beli)', type: 'money' }] : []), { label: 'Aktif', excelOnly: true }],
+          rows: rows.map((p) => {
+            const a = agg[p.id] || { qty: 0, value: 0, n: 0 }
+            return [p.code, p.name, p.brand, CATEGORY[p.category] || p.category, a.qty, p.unit, Number(p.min_stock), a.n, ...(canBuy ? [a.value] : []), p.is_active ? 'Ya' : 'Tidak']
+          }),
+          totals: canBuy ? ['TOTAL', rows.length + ' barang', null, null, null, null, null, null, rows.reduce((s, p) => s + (agg[p.id]?.value || 0), 0), null] : null,
+        })} />}
       </div>
 
       {!rows.length ? (

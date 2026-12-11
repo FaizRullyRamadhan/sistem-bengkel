@@ -35,6 +35,52 @@ export function PrintPreview({ title, docTitle, onClose, toolbar, actions, note,
   )
 }
 
+// Format nilai sel untuk tampilan cetak (layar / PDF)
+function fmtCell(c, v) {
+  if (v === null || v === undefined || v === '') return ''
+  if (c.type === 'money') return rupiah(v)
+  if (c.type === 'number') return num(v)
+  if (c.type === 'date') {
+    // Tanggal saja (2026-12-01) dibaca sebagai tanggal lokal; timestamp (created_at dll.) diubah ke jam lokal dulu
+    const str = String(v)
+    const d = str.length <= 10 ? new Date(str + 'T00:00:00') : new Date(str)
+    return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  }
+  return String(v)
+}
+
+// Unduh laporan (format sama dengan ReportPreview) langsung sebagai file Excel .xlsx
+export function downloadReportXlsx({ title, subtitle, fileName, columns, rows, totals }, company) {
+  const cols = columns.filter((c) => !c.screenOnly)
+  const pick = (r) => columns.map((c, i) => [c, r[i]]).filter(([c]) => !c.screenOnly)
+    .map(([c, v]) => (c.type === 'date' ? fmtCell(c, v) : v))
+  downloadXlsx(fileName, {
+    name: title,
+    title: [company, title].filter(Boolean).join(' — '),
+    subtitle,
+    columns: cols.map((c) => ({ label: c.label, type: c.type === 'date' ? 'text' : c.type })),
+    rows: rows.map(pick),
+    totals: totals ? pick(totals) : null,
+  })
+}
+
+// Dua tombol laporan: "Cetak" (pratinjau, bisa simpan PDF) dan "Excel" (langsung unduh .xlsx).
+//   report: objek laporan { title, subtitle, fileName, columns, rows, totals } atau fungsi yang mengembalikannya
+//   (fungsi dipanggil hanya saat tombol ditekan, jadi data besar tidak disusun di setiap render).
+export function ReportButtons({ report, label = '', disabled }) {
+  const { branch } = useAuth()
+  const [open, setOpen] = useState(null)
+  const get = () => (typeof report === 'function' ? report() : report)
+  const company = branch?.company_name || branch?.name || ''
+  return (
+    <>
+      <button className="btn btn-sm" disabled={disabled} onClick={() => setOpen(get())}>Cetak{label && ' ' + label}</button>
+      <button className="btn btn-sm btn-excel" disabled={disabled} onClick={() => downloadReportXlsx(get(), company)}>Excel{label && ' ' + label}</button>
+      {open && <ReportPreview {...open} onClose={() => setOpen(null)} />}
+    </>
+  )
+}
+
 // Pratinjau laporan berbentuk tabel, bisa dicetak / disimpan PDF atau diunduh sebagai Excel.
 //   columns: [{ label, type: 'text' | 'money' | 'number' | 'date', excelOnly, screenOnly }]
 //   rows: array of array (nilai mentah, urut sesuai columns)
@@ -43,28 +89,9 @@ export function ReportPreview({ title, subtitle, fileName, columns, rows, totals
   const { branch } = useAuth()
   const [printedAt] = useState(() => new Date().toISOString())
   const shownCols = columns.map((c, i) => ({ ...c, i })).filter((c) => !c.excelOnly)
-  const fmt = (c, v) => {
-    if (v === null || v === undefined || v === '') return ''
-    if (c.type === 'money') return rupiah(v)
-    if (c.type === 'number') return num(v)
-    if (c.type === 'date') return new Date(String(v).slice(0, 10) + 'T00:00:00').toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
-    return String(v)
-  }
   const company = branch?.company_name || branch?.name || ''
 
-  function excel() {
-    const cols = columns.filter((c) => !c.screenOnly)
-    const pick = (r) => columns.map((c, i) => [c, r[i]]).filter(([c]) => !c.screenOnly)
-      .map(([c, v]) => (c.type === 'date' ? fmt(c, v) : v))
-    downloadXlsx(fileName, {
-      name: title,
-      title: [company, title].filter(Boolean).join(' — '),
-      subtitle,
-      columns: cols.map((c) => ({ label: c.label, type: c.type === 'date' ? 'text' : c.type })),
-      rows: rows.map(pick),
-      totals: totals ? pick(totals) : null,
-    })
-  }
+  const excel = () => downloadReportXlsx({ title, subtitle, fileName, columns, rows, totals }, company)
 
   return (
     <PrintPreview title={'Pratinjau: ' + title} docTitle={fileName} onClose={onClose} wide={shownCols.length > 6}
@@ -84,12 +111,12 @@ export function ReportPreview({ title, subtitle, fileName, columns, rows, totals
             <tbody>
               {rows.map((r, n) => (
                 <tr key={n}><td>{n + 1}</td>{shownCols.map((c) => (
-                  <td key={c.i} className={c.type === 'money' || c.type === 'number' || c.type === 'date' ? (c.type === 'date' ? 'nowrap' : 'r nowrap') : ''}>{fmt(c, r[c.i])}</td>
+                  <td key={c.i} className={c.type === 'money' || c.type === 'number' || c.type === 'date' ? (c.type === 'date' ? 'nowrap' : 'r nowrap') : ''}>{fmtCell(c, r[c.i])}</td>
                 ))}</tr>
               ))}
               {totals && (
                 <tr className="total"><td />{shownCols.map((c) => (
-                  <td key={c.i} className={c.type === 'money' || c.type === 'number' ? 'r nowrap' : ''}>{fmt(c, totals[c.i])}</td>
+                  <td key={c.i} className={c.type === 'money' || c.type === 'number' ? 'r nowrap' : ''}>{fmtCell(c, totals[c.i])}</td>
                 ))}</tr>
               )}
             </tbody>
