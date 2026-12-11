@@ -29,6 +29,7 @@ export default function EstimateEditor() {
   const [items, setItems] = useState([])
   const [versions, setVersions] = useState([])
   const [picker, setPicker] = useState(null) // 'part' | 'jasa'
+  const [pickedCount, setPickedCount] = useState(0) // baris ditambah selama pop-up pilih terbuka
   const [lastSection, setLastSection] = useState('kabin') // kategori terakhir dipakai di pop-up pilih
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -112,10 +113,27 @@ export default function EstimateEditor() {
     setDirty(true)
     toast(d ? `Diskon ${num(d)}% dipasang ke ${n} baris ${type === 'sparepart' ? 'part' : 'jasa'}` : `Diskon ${n} baris ${type === 'sparepart' ? 'part' : 'jasa'} dihapus`)
   }
-  // Baris baru ikut diskon semua part / jasa yang sedang berlaku
+  // Baris baru ikut diskon semua part / jasa yang sedang berlaku. Pop-up tetap terbuka
+  // supaya bisa menambah banyak item sekaligus.
   const addItem = (it) => {
-    setItems([...items, { ...it, discount_percent: Math.min(100, Number(bulkDisc[it.item_type]) || 0) }])
-    setLastSection(it.section); setDirty(true); setPicker(null)
+    setItems((prev) => [...prev, { ...it, discount_percent: Math.min(100, Number(bulkDisc[it.item_type]) || 0) }])
+    setLastSection(it.section); setDirty(true); setPickedCount((n) => n + 1)
+  }
+  const addQty = (idx) => {
+    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, qty: Number(it.qty || 0) + 1 } : it)))
+    setDirty(true); setPickedCount((n) => n + 1)
+  }
+  const openPicker = (kind) => { setPickedCount(0); setPicker(kind) }
+  // Pop-up ditutup (Selesai & simpan, X, Esc, klik di luar): simpan otomatis bila ada item baru
+  async function closePicker() {
+    setPicker(null)
+    if (!pickedCount || !editable) return
+    setPickedCount(0)
+    if (!est.vehicle) return toast('Item ditambahkan. Pilih kendaraan dulu, lalu klik Simpan draf.', 'error')
+    if (items.some((it) => !String(it.description || '').trim())) {
+      return toast('Item ditambahkan. Isi keterangan baris manual yang masih kosong, lalu klik Simpan.', 'error')
+    }
+    await save()
   }
   const removeItem = (idx) => { setItems(items.filter((_, i) => i !== idx)); setDirty(true) }
   const move = (idx, d) => {
@@ -266,8 +284,8 @@ export default function EstimateEditor() {
         <h2>Rincian</h2>
         {editable && (
           <div className="row gap">
-            <button className="btn" onClick={() => setPicker('part')}>+ Sparepart</button>
-            <button className="btn" onClick={() => setPicker('jasa')}>+ Jasa</button>
+            <button className="btn" onClick={() => openPicker('part')}>+ Sparepart</button>
+            <button className="btn" onClick={() => openPicker('jasa')}>+ Jasa</button>
           </div>
         )}
       </div>
@@ -378,8 +396,8 @@ export default function EstimateEditor() {
 
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
       {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} existing={items} history={partHistory}
-        onAddQty={(idx) => { setItem(idx, { qty: Number(items[idx].qty || 0) + 1 }); setPicker(null) }} onClose={() => setPicker(null)} onPick={addItem} />}
-      {picker === 'jasa' && <ServicePickerModal section={lastSection} onClose={() => setPicker(null)} onPick={addItem} />}
+        added={pickedCount} onAddQty={addQty} onClose={closePicker} onPick={addItem} />}
+      {picker === 'jasa' && <ServicePickerModal section={lastSection} existing={items} added={pickedCount} onClose={closePicker} onPick={addItem} />}
     </div>
   )
 }
