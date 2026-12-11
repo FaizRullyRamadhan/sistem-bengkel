@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { likeTerm, rupiah, tanggal, num, SECTIONS, sectionLabel } from '../lib/format'
 import { Modal } from './ui'
@@ -53,9 +53,13 @@ export async function vehicleMakes() {
 // existing: baris estimasi saat ini. Sparepart yang sudah ada diberi tanda, dan saat dipilih lagi
 // pengguna memilih: tambah qty baris lama (onAddQty(index)) atau tetap buat baris baru.
 // history: hasil partHistoryForVehicle, untuk info "pernah dipasang di kendaraan ini".
-export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], history = null, section: initial = 'kabin', vehicle = null }) {
+// Pop-up tetap terbuka setelah memilih, jadi bisa menambah banyak sparepart sekaligus.
+// added: jumlah baris yang sudah ditambah selama pop-up terbuka (ditampilkan di bawah).
+export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], history = null, added = 0, section: initial = 'kabin', vehicle = null }) {
   const [term, setTerm] = useState('')
   const [dup, setDup] = useState(null) // { item, idx } menunggu pilihan pengguna
+  const [flash, setFlash] = useState('') // nama item terakhir yang ditambahkan
+  const inputRef = useRef(null)
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
   const [make, setMake] = useState('')
@@ -89,10 +93,17 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
   const findExisting = (it) => { const k = partKey(it); return k ? existing.findIndex((x) => partKey(x) === k) : -1 }
   const histOf = (it) => history?.get(partKey(it))
 
+  // Setelah menambah: tampilkan konfirmasi singkat, kosongkan isian manual, dan kembali ke kolom cari
+  function done(text, clear) {
+    setDup(null); setFlash(text)
+    if (clear) setTerm('')
+    setTimeout(() => inputRef.current?.focus(), 0)
+  }
   function choose(item) {
     const idx = findExisting(item)
     if (idx >= 0) return setDup({ item, idx })
     onPick(item)
+    done(`${item.description || 'Baris manual'} ditambahkan`, !item.part_id)
   }
   function pick(part) {
     choose({
@@ -107,11 +118,11 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
     const old = existing[dup.idx]
     const hist = histOf(dup.item)
     return (
-      <Modal title="Sparepart sudah ada di estimasi" onClose={onClose} size="sm"
+      <Modal title="Sparepart sudah ada di estimasi" onClose={() => setDup(null)} size="sm"
         footer={<>
           <button type="button" className="btn" onClick={() => setDup(null)}>Batal</button>
-          <button type="button" className="btn" onClick={() => onPick(dup.item)}>Tetap buat baris baru</button>
-          <button type="button" className="btn btn-primary" autoFocus onClick={() => onAddQty?.(dup.idx)}>Tambah qty jadi {num(Number(old.qty || 0) + 1)}</button>
+          <button type="button" className="btn" onClick={() => { onPick(dup.item); done(`${dup.item.description} ditambahkan sebagai baris baru`, !dup.item.part_id) }}>Tetap buat baris baru</button>
+          <button type="button" className="btn btn-primary" autoFocus onClick={() => { onAddQty?.(dup.idx); done(`Qty ${old.description} jadi ${num(Number(old.qty || 0) + 1)}`) }}>Tambah qty jadi {num(Number(old.qty || 0) + 1)}</button>
         </>}>
         <div className="dialog-msg">
           <strong>{dup.item.description}</strong> sudah ada di baris {dup.idx + 1} ({sectionLabel(old.section).toLowerCase()}, qty {num(old.qty)} {old.unit || ''}).
@@ -123,10 +134,10 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
   }
 
   return (
-    <Modal title={'Pilih sparepart ' + sectionLabel(section).toLowerCase()} onClose={onClose} wide>
+    <Modal title={'Pilih sparepart ' + sectionLabel(section).toLowerCase()} onClose={onClose} wide footer={<PickerFooter added={added} flash={flash} onClose={onClose} />}>
       <SectionSwitch value={section} onChange={setSection} />
       <div className="filters">
-        <input className="grow" autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        <input ref={inputRef} className="grow" autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
         {makes.length > 0 && (
           <select value={make} onChange={(e) => setMake(e.target.value)} aria-label="Jenis mobil">
             <option value="">Semua jenis mobil</option>
@@ -160,8 +171,11 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
   )
 }
 
-export function ServicePickerModal({ onPick, onClose, section: initial = 'kabin' }) {
+// Pop-up tetap terbuka setelah memilih, jadi bisa menambah banyak jasa sekaligus.
+export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, section: initial = 'kabin' }) {
   const [term, setTerm] = useState('')
+  const [flash, setFlash] = useState('')
+  const inputRef = useRef(null)
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
   useEffect(() => {
@@ -174,22 +188,42 @@ export function ServicePickerModal({ onPick, onClose, section: initial = 'kabin'
     return () => clearTimeout(h)
   }, [term, section])
   const base = { item_type: 'jasa', part_id: null, batch_id: null, unit: null, qty: 1, discount_percent: 0, section }
+  const inEst = (sid) => existing.some((x) => x.item_type === 'jasa' && x.service_id === sid)
+  function add(item, clear) {
+    onPick(item)
+    setFlash(`${item.description || 'Baris manual'} ditambahkan`)
+    if (clear) setTerm('')
+    setTimeout(() => inputRef.current?.focus(), 0)
+  }
   return (
-    <Modal title={'Pilih jasa perbaikan ' + sectionLabel(section).toLowerCase()} onClose={onClose}>
+    <Modal title={'Pilih jasa perbaikan ' + sectionLabel(section).toLowerCase()} onClose={onClose} footer={<PickerFooter added={added} flash={flash} onClose={onClose} />}>
       <SectionSwitch value={section} onChange={setSection} />
-      <input autoFocus placeholder="Cari jasa…" value={term} onChange={(e) => setTerm(e.target.value)} />
+      <input ref={inputRef} autoFocus placeholder="Cari jasa…" value={term} onChange={(e) => setTerm(e.target.value)} />
       <div className="list mt">
         {rows.map((s) => (
-          <button key={s.id} className="list-row" onClick={() => onPick({ ...base, service_id: s.id, description: s.name, unit_price: Number(s.standard_price) })}>
-            <div className="grow"><strong>{s.name}</strong><div className="muted small">{s.category}</div></div>
+          <button key={s.id} className="list-row" onClick={() => add({ ...base, service_id: s.id, description: s.name, unit_price: Number(s.standard_price) })}>
+            <div className="grow"><strong>{s.name}</strong>{inEst(s.id) && <> <span className="badge badge-nospk">Sudah ada di estimasi</span></>}<div className="muted small">{s.category}</div></div>
             <span>{rupiah(s.standard_price)}</span>
           </button>
         ))}
-        <button className="list-row" onClick={() => onPick({ ...base, service_id: null, description: term.trim() || '', unit_price: 0 })}>
+        <button className="list-row" onClick={() => add({ ...base, service_id: null, description: term.trim() || '', unit_price: 0 }, true)}>
           <div className="grow"><strong>+ Jasa {sectionLabel(section).toLowerCase()} lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
         </button>
       </div>
     </Modal>
+  )
+}
+
+// Bagian bawah pop-up pilih item: jumlah yang sudah ditambahkan + tombol selesai.
+// Menutup pop-up (tombol ini, X, Esc, atau klik di luar) langsung menyimpan estimasi.
+function PickerFooter({ added, flash, onClose }) {
+  return (
+    <>
+      <span className="picker-status" role="status" aria-live="polite">
+        {added ? <><strong>{num(added)} item ditambahkan.</strong> {flash}</> : 'Klik item untuk menambah. Bisa pilih banyak sekaligus.'}
+      </span>
+      <button type="button" className="btn btn-primary" onClick={onClose}>{added ? 'Selesai & simpan' : 'Tutup'}</button>
+    </>
   )
 }
 
