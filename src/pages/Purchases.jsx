@@ -3,9 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { rupiah, tanggal } from '../lib/format'
-import { PayBadge, payState, daysUntil } from '../lib/finance'
+import { rupiah, tanggal, today } from '../lib/format'
+import { PayBadge, PAY_STATUS, payState, daysUntil } from '../lib/finance'
 import { PageHead, Empty, Loading } from '../components/ui'
+import { ReportButtons } from '../components/Preview'
 
 export default function Purchases() {
   const { role, branch } = useAuth()
@@ -64,6 +65,19 @@ export default function Purchases() {
           <option value="">Semua status</option>
           <option value="belum_lunas">Belum lunas</option>
         </select>
+        {rows.length > 0 && <ReportButtons report={() => {
+          const live = rows.filter((p) => !p.is_cancelled)
+          const sup = suppliers.find((x) => x.id === supplierId)?.name
+          return {
+            title: 'Daftar pembelian', fileName: `pembelian_${today()}`,
+            subtitle: [sup ? 'Supplier ' + sup : 'Semua supplier', status === 'belum_lunas' ? 'belum lunas' : 'semua status', `${rows.length} nota terbaru`, 'per ' + tanggal(today())].join(' · '),
+            columns: [{ label: 'No.' }, { label: 'No. Nota supplier' }, { label: 'Tanggal', type: 'date' }, { label: 'Supplier' }, { label: 'Bayar' }, { label: 'Jatuh tempo', type: 'date' },
+              { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money' }, { label: 'Sisa', type: 'money' }, { label: 'Status' }],
+            rows: rows.map((p) => [p.number, p.supplier_invoice_no, p.purchase_date, p.supplier?.name, p.payment_term === 'tempo' ? 'Tempo' : 'Tunai', p.due_date,
+              Number(p.total), p.is_cancelled ? null : Number(p.paid_amount), p.is_cancelled ? null : sisa(p), p.is_cancelled ? 'Batal' : PAY_STATUS[payState(p)] || payState(p)]),
+            totals: ['TOTAL (tanpa yang batal)', null, null, null, null, null, live.reduce((s, p) => s + Number(p.total), 0), live.reduce((s, p) => s + Number(p.paid_amount), 0), live.reduce((s, p) => s + sisa(p), 0), null],
+          }
+        }} />}
       </div>
 
       {!rows.length ? <Empty>Belum ada pembelian.</Empty> : (

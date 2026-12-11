@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { can, WO_STATUS } from '../lib/roles'
 import { num, rupiah, tanggal, today } from '../lib/format'
 import { PageHead, Empty, Loading, useToast } from '../components/ui'
+import { ReportButtons } from '../components/Preview'
 import { JASA_SELECT, JasaModal, deleteJasa } from '../components/JasaModals'
 
 const firstOfMonth = () => today().slice(0, 8) + '01'
@@ -74,6 +75,15 @@ export default function JasaOmzet() {
         <label className="row gap small">Dari <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="row gap small">Sampai <input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></label>
         <input className="grow" placeholder="Cari nopol, no. WO, SPK, atau jasa…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        {shown.length > 0 && <ReportButtons report={() => ({
+          title: 'Laporan biaya jasa', fileName: `biaya_jasa_${from}_${to}`,
+          subtitle: `Diinput ${tanggal(from)} – ${tanggal(to)}` + (t ? ` · pencarian "${term.trim()}"` : ''),
+          columns: [{ label: 'Diinput', type: 'date' }, { label: 'Oleh' }, { label: 'No. Polisi' }, { label: 'No. WO' }, { label: 'No. SPK', excelOnly: true }, { label: 'Status WO', excelOnly: true },
+            { label: 'Jasa' }, { label: 'Catatan', excelOnly: true }, { label: 'Qty', type: 'number' }, { label: 'Harga', type: 'money' }, { label: 'Jumlah', type: 'money' }],
+          rows: shown.map((r) => [r.created_at, r.creator_name, r.wo?.vehicle?.plate_number, r.wo?.number, r.wo?.spk_number, WO_STATUS[r.wo?.status],
+            r.description, r.notes, Number(r.qty), Number(r.unit_price), Number(r.amount)]),
+          totals: ['TOTAL (' + shown.length + ' baris)', null, null, null, null, null, null, null, null, null, total],
+        })} />}
       </div>
 
       {!rows ? <Loading /> : (

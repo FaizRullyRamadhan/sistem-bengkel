@@ -7,7 +7,7 @@ import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, daysUntil } from '../lib/finance'
 import { PageHead, Empty, Loading, ErrorBox } from '../components/ui'
 import { CategoryTag, CATEGORY } from '../components/StockModals'
-import { ReportPreview } from '../components/Preview'
+import { ReportButtons } from '../components/Preview'
 import { invoiceTitle, INV_KIND } from './Invoices'
 
 const firstOfMonth = () => today().slice(0, 8) + '01'
@@ -54,7 +54,6 @@ function Revenue() {
   const [rows, setRows] = useState(null)
   const [lines, setLines] = useState([])
   const [open, setOpen] = useState({}) // nopol yang rinciannya dibuka
-  const [preview, setPreview] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -150,10 +149,9 @@ function Revenue() {
             <button key={k} className={group === k ? 'on' : ''} onClick={() => setGroup(k)}>{k === 'rincian' ? 'Rincian' : l}</button>
           ))}
         </div>
-        {data?.done.length > 0 && <button className="btn btn-sm" onClick={() => setPreview(true)}>Cetak / Excel</button>}
+        {data?.done.length > 0 && <ReportButtons report={report} />}
       </div>
       <ErrorBox error={error} />
-      {preview && data && <ReportPreview {...report()} onClose={() => setPreview(false)} />}
       {!data ? <Loading /> : (
         <>
           <div className="stat-row stat-row-3">
@@ -301,7 +299,17 @@ function Revenue() {
           )}
           {data.wip.length > 0 && (
             <>
-              <h3 className="section-title mt">Masih dikerjakan (belum masuk omzet)</h3>
+              <div className="section-head tight mt">
+                <h3 className="section-title">Masih dikerjakan (belum masuk omzet)</h3>
+                <div className="row gap"><ReportButtons report={() => ({
+                  title: 'Kendaraan masih dikerjakan', fileName: `masih_dikerjakan_${today()}`,
+                  subtitle: `Belum masuk omzet per ${tanggal(today())} · nilai estimasi, tanpa PPN`,
+                  columns: [{ label: 'No. Polisi' }, { label: 'No. WO' }, { label: 'Status' }, { label: 'Pelanggan' }, { label: 'Asuransi' },
+                    { label: 'Estimasi', type: 'money' }, { label: 'Modal', type: 'money' }],
+                  rows: data.wip.map((r) => [r.plate_number, r.wo_number, WO_STATUS[r.status], r.customer_name, r.insurer_name, r.omzet, r.modal]),
+                  totals: ['TOTAL (' + data.wip.length + ' WO)', null, null, null, null, data.wip.reduce((s, r) => s + r.omzet, 0), data.wip.reduce((s, r) => s + r.modal, 0)],
+                })} /></div>
+              </div>
               <p className="small muted">Kendaraan ini sudah punya estimasi, biaya jasa, atau barang dari gudang. Nilainya masuk omzet saat work order Selesai.</p>
               <div className="list">
                 {data.wip.map((r) => (
@@ -326,7 +334,6 @@ function Receivables() {
   const [rows, setRows] = useState(null)
   const [unbilled, setUnbilled] = useState([])
   const [bucket, setBucket] = useState(null)
-  const [preview, setPreview] = useState(false)
   useEffect(() => {
     supabase.from('invoices').select('id, number, kind, status, external_billing, bill_to_name, plate_number, invoice_date, due_date, total, paid_amount, pay_status')
       .eq('branch_id', branch.id).eq('status', 'terbit').neq('pay_status', 'lunas').order('invoice_date').limit(5000)
@@ -352,7 +359,17 @@ function Receivables() {
 
       {unbilled.length > 0 && (
         <>
-          <h3 className="section-title">Sudah selesai, belum ditagih</h3>
+          <div className="section-head tight">
+            <h3 className="section-title">Sudah selesai, belum ditagih</h3>
+            <div className="row gap"><ReportButtons report={() => ({
+              title: 'Selesai, belum ditagih', fileName: `belum_ditagih_${today()}`,
+              subtitle: `Work order selesai yang invoicenya belum terbit per ${tanggal(today())} · nilai estimasi, tanpa PPN`,
+              columns: [{ label: 'No. Polisi' }, { label: 'No. WO' }, { label: 'No. SPK' }, { label: 'Pelanggan' }, { label: 'Asuransi' },
+                { label: 'Selesai', type: 'date' }, { label: 'Nilai', type: 'money' }],
+              rows: unbilled.map((r) => [r.plate_number, r.number, r.spk_number, r.customer_name, r.insurer_name, r.finished_at, Number(r.amount)]),
+              totals: ['TOTAL (' + unbilled.length + ' WO)', null, null, null, null, null, unbilledTotal],
+            })} /></div>
+          </div>
           <p className="small muted">Kendaraan ini sudah Selesai tetapi invoicenya belum terbit, jadi belum tercatat sebagai piutang. Nilai sebelum PPN, dari estimasi.</p>
           <div className="table-wrap">
             <table className="table">
@@ -388,15 +405,15 @@ function Receivables() {
       </div>
       <div className="filters">
         {bucket !== null && <button className="btn btn-sm" onClick={() => setBucket(null)}>Tampilkan semua umur</button>}
-        {shown.length > 0 && <button className="btn btn-sm" onClick={() => setPreview(true)}>Cetak / Excel</button>}
+        {shown.length > 0 && <ReportButtons report={() => ({
+          title: 'Laporan piutang', fileName: `piutang_${today()}`,
+          subtitle: `Invoice terbit yang belum lunas per ${tanggal(today())}` + (bucket !== null ? ` · umur ${BUCKETS[bucket][0]}` : ''),
+          columns: [{ label: 'No. Invoice' }, { label: 'Jenis' }, { label: 'Ditagihkan ke' }, { label: 'No. Polisi' }, { label: 'Tanggal', type: 'date' },
+          { label: 'Jatuh tempo', type: 'date' }, { label: 'Umur (hari)', type: 'number' }, { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money' }, { label: 'Sisa', type: 'money' }],
+          rows: shown.map((r) => [invoiceTitle(r), INV_KIND[r.kind], r.bill_to_name, r.plate_number, r.invoice_date, r.due_date, r.age, Number(r.total), Number(r.paid_amount), r.sisa]),
+          totals: ['TOTAL (' + shown.length + ' invoice)', null, null, null, null, null, null, shown.reduce((s, r) => s + Number(r.total), 0), shown.reduce((s, r) => s + Number(r.paid_amount), 0), shown.reduce((s, r) => s + r.sisa, 0)],
+        })} />}
       </div>
-      {preview && <ReportPreview title="Laporan piutang" fileName={`piutang_${today()}`}
-        subtitle={`Invoice terbit yang belum lunas per ${tanggal(today())}` + (bucket !== null ? ` · umur ${BUCKETS[bucket][0]}` : '')}
-        columns={[{ label: 'No. Invoice' }, { label: 'Jenis' }, { label: 'Ditagihkan ke' }, { label: 'No. Polisi' }, { label: 'Tanggal', type: 'date' },
-          { label: 'Jatuh tempo', type: 'date' }, { label: 'Umur (hari)', type: 'number' }, { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money' }, { label: 'Sisa', type: 'money' }]}
-        rows={shown.map((r) => [invoiceTitle(r), INV_KIND[r.kind], r.bill_to_name, r.plate_number, r.invoice_date, r.due_date, r.age, Number(r.total), Number(r.paid_amount), r.sisa])}
-        totals={['TOTAL (' + shown.length + ' invoice)', null, null, null, null, null, null, shown.reduce((s, r) => s + Number(r.total), 0), shown.reduce((s, r) => s + Number(r.paid_amount), 0), shown.reduce((s, r) => s + r.sisa, 0)]}
-        onClose={() => setPreview(false)} />}
       {!shown.length ? <Empty>Tidak ada invoice yang belum lunas.</Empty> : (
         <div className="table-wrap">
           <table className="table">
@@ -414,7 +431,21 @@ function Receivables() {
           </table>
         </div>
       )}
-      {Object.keys(byCust).length > 0 && <h3 className="section-title mt">Piutang per pelanggan</h3>}
+      {Object.keys(byCust).length > 0 && (
+        <div className="section-head tight mt">
+          <h3 className="section-title">Piutang per pelanggan</h3>
+          <div className="row gap"><ReportButtons report={() => {
+            const list = Object.entries(byCust).sort((a, b) => b[1] - a[1])
+            return {
+              title: 'Piutang per pelanggan', fileName: `piutang_per_pelanggan_${today()}`,
+              subtitle: `Sisa invoice terbit yang belum lunas per ${tanggal(today())}`,
+              columns: [{ label: 'Ditagihkan ke' }, { label: 'Invoice', type: 'number' }, { label: 'Sisa piutang', type: 'money' }],
+              rows: list.map(([n, v]) => [n, rows.filter((r) => r.bill_to_name === n).length, v]),
+              totals: ['TOTAL', rows.length, total],
+            }
+          }} /></div>
+        </div>
+      )}
       <div className="list">
         {Object.entries(byCust).sort((a, b) => b[1] - a[1]).map(([n, v]) => (
           <div key={n} className="list-row"><span className="grow">{n}</span><b>{rupiah(v)}</b></div>
@@ -427,9 +458,8 @@ function Receivables() {
 function Payables() {
   const { branch } = useAuth()
   const [rows, setRows] = useState(null)
-  const [preview, setPreview] = useState(false)
   useEffect(() => {
-    supabase.from('purchases').select('id, number, supplier_id, supplier:suppliers(name), purchase_date, due_date, total, paid_amount, pay_status, is_cancelled')
+    supabase.from('purchases').select('id, number, supplier_invoice_no, supplier_id, supplier:suppliers(name), purchase_date, due_date, total, paid_amount, pay_status, is_cancelled')
       .eq('branch_id', branch.id).eq('is_cancelled', false).neq('pay_status', 'lunas').order('due_date').limit(5000)
       .then(({ data }) => setRows(data || []))
   }, [branch.id])
@@ -451,13 +481,25 @@ function Payables() {
         <div className="stat stat-nospk"><b className="stat-money">{rupiah(list.reduce((s, x) => s + x.soon, 0))}</b><span>Jatuh tempo ≤ 7 hari</span></div>
         <div className="stat stat-late"><b className="stat-money">{rupiah(list.reduce((s, x) => s + x.late, 0))}</b><span>Terlambat</span></div>
       </div>
-      {list.length > 0 && <div className="filters"><button className="btn btn-sm" onClick={() => setPreview(true)}>Cetak / Excel</button></div>}
-      {preview && <ReportPreview title="Laporan hutang supplier" fileName={`hutang_supplier_${today()}`}
-        subtitle={`Nota pembelian yang belum lunas per ${tanggal(today())}`}
-        columns={[{ label: 'Supplier' }, { label: 'Jatuh tempo ≤ 7 hari', type: 'money' }, { label: 'Terlambat', type: 'money' }, { label: 'Total hutang', type: 'money' }]}
-        rows={list.map((x) => [x.name, x.soon, x.late, x.total])}
-        totals={['TOTAL', list.reduce((s, x) => s + x.soon, 0), list.reduce((s, x) => s + x.late, 0), list.reduce((s, x) => s + x.total, 0)]}
-        onClose={() => setPreview(false)} />}
+      {list.length > 0 && (
+        <div className="filters">
+          <ReportButtons label="per supplier" report={() => ({
+            title: 'Laporan hutang supplier', fileName: `hutang_supplier_${today()}`,
+            subtitle: `Nota pembelian yang belum lunas per ${tanggal(today())}`,
+            columns: [{ label: 'Supplier' }, { label: 'Jatuh tempo ≤ 7 hari', type: 'money' }, { label: 'Terlambat', type: 'money' }, { label: 'Total hutang', type: 'money' }],
+            rows: list.map((x) => [x.name, x.soon, x.late, x.total]),
+            totals: ['TOTAL', list.reduce((s, x) => s + x.soon, 0), list.reduce((s, x) => s + x.late, 0), list.reduce((s, x) => s + x.total, 0)],
+          })} />
+          <ReportButtons label="per nota" report={() => ({
+            title: 'Rincian hutang per nota', fileName: `hutang_per_nota_${today()}`,
+            subtitle: `Nota pembelian yang belum lunas per ${tanggal(today())}`,
+            columns: [{ label: 'No. Pembelian' }, { label: 'No. Nota supplier' }, { label: 'Supplier' }, { label: 'Tanggal', type: 'date' }, { label: 'Jatuh tempo', type: 'date' },
+              { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money' }, { label: 'Sisa', type: 'money' }],
+            rows: rows.map((r) => [r.number, r.supplier_invoice_no, r.supplier?.name, r.purchase_date, r.due_date, Number(r.total), Number(r.paid_amount), sisa(r)]),
+            totals: ['TOTAL (' + rows.length + ' nota)', null, null, null, null, rows.reduce((s, r) => s + Number(r.total), 0), rows.reduce((s, r) => s + Number(r.paid_amount), 0), rows.reduce((s, r) => s + sisa(r), 0)],
+          })} />
+        </div>
+      )}
       {!list.length ? <Empty>Tidak ada hutang ke supplier.</Empty> : (
         <div className="table-wrap">
           <table className="table">
@@ -482,7 +524,6 @@ function Payables() {
 function StockSummary() {
   const { branch } = useAuth()
   const [d, setD] = useState(null)
-  const [preview, setPreview] = useState(false)
   useEffect(() => {
     Promise.all([
       supabase.from('stock_items').select('id, code, name, category, unit, min_stock').eq('is_active', true).limit(5000),
@@ -503,6 +544,7 @@ function StockSummary() {
         value: Object.values(agg).reduce((s, a) => s + a.buy, 0),
         sellValue: Object.values(agg).reduce((s, a) => s + a.sell, 0),
         byCat,
+        qty: Object.fromEntries(Object.entries(agg).map(([k, a]) => [k, a.qty])),
         low: items.filter((x) => Number(x.min_stock) > 0 && (agg[x.id]?.qty || 0) <= Number(x.min_stock)),
         slow: items.filter((x) => agg[x.id]?.qty > 0 && !used.has(x.id)).map((x) => ({ ...x, ...agg[x.id] })).sort((a, b) => b.buy - a.buy),
         stock: items.filter((x) => agg[x.id]?.qty > 0).map((x) => ({ ...x, ...agg[x.id] }))
@@ -522,15 +564,32 @@ function StockSummary() {
         <Link to="/stok?kategori=sparepart" className="stat"><b className="stat-money">{rupiah(d.byCat.sparepart)}</b><span>Stok sparepart (harga beli) →</span></Link>
         <Link to="/stok?kategori=material" className="stat"><b className="stat-money">{rupiah(d.byCat.material)}</b><span>Stok material (harga beli) →</span></Link>
       </div>
-      {d.stock.length > 0 && <div className="filters"><button className="btn btn-sm" onClick={() => setPreview(true)}>Cetak / Excel daftar stok</button></div>}
-      {preview && <ReportPreview title="Laporan stok gudang" fileName={`stok_gudang_${today()}`}
-        subtitle={`Barang yang ada stok per ${tanggal(today())}`}
-        columns={[{ label: 'Kode' }, { label: 'Nama' }, { label: 'Kategori' }, { label: 'Stok', type: 'number' }, { label: 'Satuan' },
-          { label: 'Nilai (harga beli)', type: 'money' }, { label: 'Nilai (harga jual)', type: 'money' }]}
-        rows={d.stock.map((x) => [x.code, x.name, CATEGORY[x.category] || x.category, x.qty, x.unit, x.buy, x.sell])}
-        totals={['TOTAL', d.stock.length + ' barang', null, null, null, d.stock.reduce((t, x) => t + x.buy, 0), d.stock.reduce((t, x) => t + x.sell, 0)]}
-        onClose={() => setPreview(false)} />}
-      <h3 className="section-title">Barang lambat laku</h3>
+      <div className="filters">
+        {d.stock.length > 0 && <ReportButtons label="daftar stok" report={() => ({
+          title: 'Laporan stok gudang', fileName: `stok_gudang_${today()}`,
+          subtitle: `Barang yang ada stok per ${tanggal(today())}`,
+          columns: [{ label: 'Kode' }, { label: 'Nama' }, { label: 'Kategori' }, { label: 'Stok', type: 'number' }, { label: 'Satuan' },
+            { label: 'Nilai (harga beli)', type: 'money' }, { label: 'Nilai (harga jual)', type: 'money' }],
+          rows: d.stock.map((x) => [x.code, x.name, CATEGORY[x.category] || x.category, x.qty, x.unit, x.buy, x.sell]),
+          totals: ['TOTAL', d.stock.length + ' barang', null, null, null, d.stock.reduce((t, x) => t + x.buy, 0), d.stock.reduce((t, x) => t + x.sell, 0)],
+        })} />}
+        {d.low.length > 0 && <ReportButtons label="stok minimum" report={() => ({
+          title: 'Barang di bawah stok minimum', fileName: `stok_minimum_${today()}`,
+          subtitle: `Per ${tanggal(today())}`,
+          columns: [{ label: 'Kode' }, { label: 'Nama' }, { label: 'Kategori' }, { label: 'Stok', type: 'number' }, { label: 'Minimum', type: 'number' }, { label: 'Satuan' }],
+          rows: d.low.map((x) => [x.code, x.name, CATEGORY[x.category] || x.category, d.qty[x.id] || 0, Number(x.min_stock), x.unit]),
+        })} />}
+      </div>
+      <div className="section-head tight">
+        <h3 className="section-title">Barang lambat laku</h3>
+        {d.slow.length > 0 && <div className="row gap"><ReportButtons report={() => ({
+          title: 'Barang lambat laku', fileName: `lambat_laku_${today()}`,
+          subtitle: `Ada stok, tidak keluar ke nopol dalam 90 hari terakhir · per ${tanggal(today())}`,
+          columns: [{ label: 'Kode' }, { label: 'Nama' }, { label: 'Kategori' }, { label: 'Stok', type: 'number' }, { label: 'Satuan' }, { label: 'Nilai (harga beli)', type: 'money' }],
+          rows: d.slow.map((x) => [x.code, x.name, CATEGORY[x.category] || x.category, x.qty, x.unit, x.buy]),
+          totals: ['TOTAL', d.slow.length + ' barang', null, null, null, d.slow.reduce((t, x) => t + x.buy, 0)],
+        })} /></div>}
+      </div>
       <p className="small muted">Ada stok, tetapi tidak keluar ke nopol mana pun dalam 90 hari terakhir.</p>
       {!d.slow.length ? <Empty>Tidak ada barang lambat laku.</Empty> : (
         <div className="table-wrap">

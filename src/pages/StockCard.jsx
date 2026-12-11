@@ -3,8 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { num, rupiah, tanggal, tanggalJam } from '../lib/format'
+import { num, rupiah, tanggal, tanggalJam, today } from '../lib/format'
 import { PageHead, Empty, Loading, useToast } from '../components/ui'
+import { ReportButtons } from '../components/Preview'
 import { MOVE_LABEL, CATEGORY, ItemModal, StockInModal, StockOutModal, StockInEditModal, StockOutEditModal, BatchPriceModal, canCancelMove, canEditStockIn, cancelStockOut } from '../components/StockModals'
 
 const SOURCE_LABEL = { pembelian: 'Pembelian', retur: 'Retur', saldo_awal: 'Stok awal', penyesuaian: 'Penyesuaian', transfer: 'Transfer' }
@@ -109,7 +110,17 @@ export default function StockCard() {
         </div>
       )}
 
-      <h2 className="mt section-title">Kartu stok</h2>
+      <div className="section-head">
+        <h2>Kartu stok</h2>
+        {rows.length > 0 && <div className="row gap"><ReportButtons report={() => ({
+          title: 'Kartu stok ' + item.name, fileName: `kartu_stok_${(item.code || item.name).replace(/[^\w-]+/g, '_')}_${today()}`,
+          subtitle: [CATEGORY[item.category], item.code, item.unit && 'satuan ' + item.unit, 'per ' + tanggal(today())].filter(Boolean).join(' · '),
+          columns: [{ label: 'Waktu' }, { label: 'Jenis' }, { label: 'Batch' }, { label: 'Keterangan' }, { label: 'Masuk', type: 'number' }, { label: 'Keluar', type: 'number' }, { label: 'Saldo', type: 'number' }],
+          // urut dari yang lama ke yang baru supaya saldo berjalan terbaca seperti buku stok
+          rows: [...rows].reverse().map((m) => [tanggalJam(m.created_at), MOVE_LABEL[m.movement_type] || m.movement_type, m.batch?.batch_code,
+            (m.notes || '') + (m.cancelled_at ? ' (dibatalkan)' : ''), Number(m.qty) > 0 ? Number(m.qty) : null, Number(m.qty) < 0 ? -Number(m.qty) : null, m.saldo]),
+        })} /></div>}
+      </div>
       {!rows.length ? <Empty>Belum ada riwayat.</Empty> : (
         <div className="table-wrap">
           <table className="table">

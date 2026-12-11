@@ -3,9 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { rupiah, tanggal } from '../lib/format'
-import { PayBadge } from '../lib/finance'
+import { rupiah, tanggal, today } from '../lib/format'
+import { PayBadge, PAY_STATUS, payState } from '../lib/finance'
 import { PageHead, Empty, Loading, ErrorBox, useToast } from '../components/ui'
+import { ReportButtons } from '../components/Preview'
 
 export const INV_KIND = { normal: 'Invoice', asuransi: 'Tagihan asuransi', own_risk: 'Own risk' }
 
@@ -58,6 +59,22 @@ export default function Invoices() {
               <option value="belum_lunas">Belum lunas</option>
               <option value="batal">Batal</option>
             </select>
+            {shown.length > 0 && <ReportButtons report={() => {
+              const live = shown.filter((r) => r.status === 'terbit')
+              const st = { draf: 'draf', terbit: 'terbit', belum_lunas: 'belum lunas', batal: 'batal' }[status]
+              return {
+                title: 'Daftar invoice', fileName: `invoice_${today()}`,
+                subtitle: [st ? 'Status ' + st : 'Semua status', t ? `pencarian "${term.trim()}"` : '', `${shown.length} invoice terbaru`, 'per ' + tanggal(today())].filter(Boolean).join(' · '),
+                columns: [{ label: 'No.' }, { label: 'Jenis' }, { label: 'Tanggal', type: 'date' }, { label: 'Jatuh tempo', type: 'date', excelOnly: true }, { label: 'Ditagihkan ke' }, { label: 'No. Polisi' }, { label: 'SPK' },
+                  { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money', excelOnly: true }, { label: 'Sisa', type: 'money', excelOnly: true }, { label: 'Status' }],
+                rows: shown.map((r) => [invoiceTitle(r), INV_KIND[r.kind], r.invoice_date, r.due_date, r.bill_to_name, r.plate_number,
+                  (r.invoice_work_orders || []).map((x) => x.spk_number).filter(Boolean).join(', '), Number(r.total),
+                  r.status === 'terbit' ? Number(r.paid_amount) : null, r.status === 'terbit' ? Number(r.total) - Number(r.paid_amount) : null,
+                  r.status === 'draf' ? 'Draf' : r.status === 'batal' ? 'Batal' : PAY_STATUS[payState(r)]]),
+                totals: ['TOTAL terbit (' + live.length + ')', null, null, null, null, null, null, live.reduce((s, r) => s + Number(r.total), 0),
+                  live.reduce((s, r) => s + Number(r.paid_amount), 0), live.reduce((s, r) => s + Number(r.total) - Number(r.paid_amount), 0), null],
+              }
+            }} />}
           </div>
           {!rows ? <Loading /> : !shown.length ? <Empty>Belum ada invoice.</Empty> : (
             <div className="table-wrap">
