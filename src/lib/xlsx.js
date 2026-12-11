@@ -2,7 +2,9 @@
 // Angka ditulis sebagai angka asli dengan format ribuan (#,##0), jadi bisa langsung dijumlah di Excel
 // dan tampil 1.250.000 di Excel berbahasa Indonesia.
 //
-// sheet = { name, title, subtitle, columns: [{ label, type: 'text'|'money'|'number', width }], rows: [[...]], totals: [...] }
+// sheet = { name, title, subtitle, info: [[label, value]], columns: [{ label, type: 'text'|'money'|'number', width }], rows: [[...]], totals: [...] }
+//   info: baris keterangan (label tebal) di atas tabel, mis. data kendaraan; infoCol = kolom nilainya (bawaan 1 = kolom B)
+//   rows: tiap baris array nilai, atau { cells: [...], bold: true } untuk baris tebal (mis. judul bagian / subtotal)
 
 const enc = new TextEncoder()
 
@@ -34,7 +36,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
 
-function sheetXml({ title, subtitle, columns, rows, totals }) {
+function sheetXml({ title, subtitle, info, infoCol = 1, columns, rows, totals }) {
   const out = []
   let r = 0
   const cell = (c, v, style, numeric) => {
@@ -50,13 +52,21 @@ function sheetXml({ title, subtitle, columns, rows, totals }) {
   if (title) row([(i) => cell(i, title, 4)])
   if (subtitle) row([(i) => cell(i, subtitle, 0)])
   if (title || subtitle) r += 1
+  if (info?.length) {
+    for (const [k, v] of info) row([(i) => cell(i, k, 1), ...Array(infoCol - 1).fill(() => ''), (i) => cell(i, v, 0)])
+    r += 1
+  }
   const headRow = r + 1
   row(columns.map((col) => (i) => cell(i, col.label, 1)))
-  for (const x of rows) row(columns.map((col, j) => (i) => cell(i, x[j], numStyle(col, false), isNum(col))))
+  for (const x of rows) {
+    const cells = Array.isArray(x) ? x : x.cells
+    const bold = !Array.isArray(x) && !!x.bold
+    row(columns.map((col, j) => (i) => cell(i, cells[j], numStyle(col, bold), isNum(col))))
+  }
   if (totals) row(columns.map((col, j) => (i) => cell(i, totals[j], numStyle(col, true), isNum(col))))
 
   const widths = columns.map((col, j) => col.width || Math.min(45, Math.max(10, String(col.label).length + 2,
-    ...rows.slice(0, 300).map((x) => (x[j] === null || x[j] === undefined ? 0 : isNum(col) ? String(Math.round(Number(x[j]))).length * 1.4 + 2 : String(x[j]).length + 2)))))
+    ...rows.slice(0, 300).map((r) => (Array.isArray(r) ? r : r.cells)).map((x) => (x[j] === null || x[j] === undefined ? 0 : isNum(col) ? String(Math.round(Number(x[j]))).length * 1.4 + 2 : String(x[j]).length + 2)))))
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 <sheetViews><sheetView workbookViewId="0"><pane ySplit="${headRow}" topLeftCell="A${headRow + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>

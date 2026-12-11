@@ -10,8 +10,8 @@ import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
 import { PartPickerModal, ServicePickerModal, lineTotal, estimateGroups, partKey, partHistoryForVehicle, historyText } from '../components/ItemPickers'
-import EstimatePreview from '../components/EstimatePreview'
-import { useLetterheads, defaultLetterhead, LetterheadOptions } from '../lib/letterhead'
+import EstimatePreview, { fetchEstimate, downloadEstimateXlsx } from '../components/EstimatePreview'
+import { useLetterheads, defaultLetterhead, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
 const EST_SELECT = `*, vehicle:vehicles(${VEHICLE_SELECT}), insurer:customers!estimates_insurer_id_fkey(id, name),
   work_order:work_orders!estimates_work_order_id_fkey(id, number, status),
@@ -184,6 +184,20 @@ export default function EstimateEditor() {
     setPreviewOpen(true)
   }
 
+  // Unduh Excel langsung (simpan dulu kalau ada perubahan, supaya isinya sesuai layar)
+  async function excel() {
+    if (dirty && editable && !(await save())) return
+    setBusy(true)
+    try {
+      const d = await fetchEstimate(est.id)
+      const { data: kops } = await supabase.from('letterheads').select('*').eq('branch_id', d.branch_id)
+        .order('is_default', { ascending: false }).order('sort_order').order('created_at')
+      const kop = resolveLetterhead(kops, d.letterhead_id, d.branch)
+      downloadEstimateXlsx(d, kop.company_name || d.branch?.name)
+    } catch (err) { setError(errMsg(err)) }
+    setBusy(false)
+  }
+
   async function revise() {
     setBusy(true); setError('')
     const { data, error } = await supabase.rpc('revise_estimate', { p_estimate_id: est.id })
@@ -223,6 +237,7 @@ export default function EstimateEditor() {
       <PageHead title={title} sub={est.id ? tanggal(est.estimate_date) : null}>
         {est.id && <StatusBadge status={est.status} labels={EST_STATUS} />}
         {est.id && seePrice && <button className="btn" onClick={openPreview} disabled={busy}>Cetak / PDF</button>}
+        {est.id && seePrice && <button className="btn btn-excel" onClick={excel} disabled={busy}>Excel</button>}
       </PageHead>
       <ErrorBox error={error} />
       {!est.is_latest && (

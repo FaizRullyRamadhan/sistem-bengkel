@@ -3,8 +3,9 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, EST_STATUS, WO_STATUS } from '../lib/roles'
-import { likeTerm, rupiah, tanggal } from '../lib/format'
+import { likeTerm, rupiah, tanggal, today } from '../lib/format'
 import { PageHead, Empty, Loading, StatusBadge } from '../components/ui'
+import { ReportButtons } from '../components/Preview'
 
 const DONE = ['selesai', 'diambil'] // status work order: kendaraan sudah selesai
 
@@ -19,7 +20,7 @@ export default function Estimates() {
   useEffect(() => {
     const h = setTimeout(async () => {
       let q = supabase.from('estimates')
-        .select('id, number, revision, status, total, estimate_date, work_order_id, is_additional, vehicle:vehicles(plate_number, brand, model), customer:customers!estimates_customer_id_fkey(name), insurer:customers!estimates_insurer_id_fkey(name), work_order:work_orders!estimates_work_order_id_fkey(status)')
+        .select('id, number, revision, status, subtotal, discount_total, total, estimate_date, work_order_id, is_additional, vehicle:vehicles(plate_number, brand, model), customer:customers!estimates_customer_id_fkey(name), insurer:customers!estimates_insurer_id_fkey(name), work_order:work_orders!estimates_work_order_id_fkey(status)')
         .eq('is_latest', true).order('created_at', { ascending: false }).limit(showDone ? 100 : 300)
       if (status) q = q.eq('status', status)
       if (term.trim()) {
@@ -46,6 +47,21 @@ export default function Estimates() {
           {Object.entries(EST_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
         <label className="check"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Tampilkan kendaraan yang sudah selesai</label>
+        {rows?.length > 0 && <ReportButtons report={() => ({
+          title: 'Daftar estimasi', fileName: `daftar_estimasi_${today()}`,
+          subtitle: [status ? 'Status ' + EST_STATUS[status] : 'Semua status', showDone ? 'termasuk kendaraan selesai' : 'kendaraan yang masih dikerjakan',
+            term.trim() ? `pencarian "${term.trim()}"` : '', 'per ' + tanggal(today())].filter(Boolean).join(' · '),
+          columns: [{ label: 'Tanggal', type: 'date' }, { label: 'No. Estimasi' }, { label: 'Revisi', type: 'number', excelOnly: true }, { label: 'No. Polisi' },
+            { label: 'Kendaraan', excelOnly: true }, { label: 'Pelanggan' }, { label: 'Asuransi' }, { label: 'Tambahan', excelOnly: true },
+            ...(seePrice ? [{ label: 'Subtotal', type: 'money', excelOnly: true }, { label: 'Diskon', type: 'money', excelOnly: true }, { label: 'Total', type: 'money' }] : []),
+            { label: 'Status' }, { label: 'Work order', excelOnly: true }],
+          rows: rows.map((e) => [e.estimate_date, e.number, e.revision || 0, e.vehicle?.plate_number, [e.vehicle?.brand, e.vehicle?.model].filter(Boolean).join(' '),
+            e.customer?.name, e.insurer?.name, e.is_additional ? 'Ya' : '',
+            ...(seePrice ? [Number(e.subtotal), Number(e.discount_total), Number(e.total)] : []),
+            EST_STATUS[e.status] || e.status, e.work_order ? WO_STATUS[e.work_order.status] : '']),
+          totals: seePrice ? ['TOTAL', rows.length + ' estimasi', null, null, null, null, null, null,
+            rows.reduce((s, e) => s + Number(e.subtotal), 0), rows.reduce((s, e) => s + Number(e.discount_total), 0), rows.reduce((s, e) => s + Number(e.total), 0), null, null] : null,
+        })} />}
       </div>
       {!rows ? <Loading /> : !rows.length ? <Empty>{showDone || term.trim() || status ? 'Tidak ada estimasi yang cocok.' : 'Belum ada estimasi untuk kendaraan yang masih dikerjakan.'}</Empty> : (
         <div className="list">

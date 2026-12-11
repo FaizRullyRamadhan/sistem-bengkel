@@ -4,10 +4,62 @@ import { Loading } from './ui'
 import { PrintPreview } from './Preview'
 import { estimateGroups } from './ItemPickers'
 import { useLetterheads, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
+import { downloadXlsx } from '../lib/xlsx'
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI']
 const angka = (n) => Math.round(Number(n || 0)).toLocaleString('id-ID')
 const tglPanjang = (d) => (d ? new Date(String(d).slice(0, 10) + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
+
+const EST_SELECT = `*, branch:branches(*), vehicle:vehicles(*), customer:customers!estimates_customer_id_fkey(*),
+  insurer:customers!estimates_insurer_id_fkey(name), work_order:work_orders!estimates_work_order_id_fkey(spk_number),
+  estimate_items(*, part:parts(code))`
+
+export async function fetchEstimate(id) {
+  const { data, error } = await supabase.from('estimates').select(EST_SELECT).eq('id', id).single()
+  if (error) throw error
+  return data
+}
+
+const estFileName = (d) => 'ESTIMASI ' + (d.vehicle?.plate_number || d.number) + (d.revision > 0 ? ' Rev ' + d.revision : '')
+
+// Unduh estimasi sebagai Excel (.xlsx): data kendaraan, rincian per bagian (I, II, ...), subtotal, diskon, grand total.
+// Angka tetap angka asli, jadi bisa diolah / dijumlah ulang di Excel.
+export function downloadEstimateXlsx(d, company) {
+  const items = [...(d.estimate_items || [])].sort((a, b) => a.sort_order - b.sort_order)
+  const groups = estimateGroups(items).filter((g) => g.items.length).map((g, n) => ({ ...g, no: ROMAN[n] }))
+  const v = d.vehicle || {}
+  const sum = (arr) => arr.reduce((s, i) => s + Number(i.line_total), 0)
+  const rows = []
+  for (const g of groups) {
+    rows.push({ cells: [g.no, null, g.title], bold: true })
+    g.items.forEach((i, n) => rows.push([`${g.no}.${n + 1}`, Number(i.qty), i.description,
+      i.item_type === 'sparepart' ? (i.part?.code || i.unit || '') : '', Number(i.unit_price),
+      Number(i.discount_percent) || null, Number(i.line_total)]))
+    rows.push({ cells: [null, null, null, null, null, 'SUBTOTAL ' + g.no, sum(g.items)], bold: true })
+    rows.push([])
+  }
+  rows.push({ cells: [null, null, null, null, null, 'SUBTOTAL ' + groups.map((g) => g.no).join(', '), Number(d.subtotal)], bold: true })
+  if (Number(d.discount_total) > 0) rows.push([null, null, null, null, null, 'DISKON', -Number(d.discount_total)])
+  downloadXlsx(estFileName(d), {
+    name: 'Estimasi ' + (v.plate_number || d.number),
+    title: [company, 'Estimasi perbaikan'].filter(Boolean).join(' — '),
+    subtitle: `Nomor ${d.number}${d.revision > 0 ? ` (Revisi ${d.revision})` : ''} · ${tglPanjang(d.estimate_date)}`,
+    infoCol: 2, // nilai di kolom Uraian (lebar), label boleh melewati kolom No & Qty
+    info: [
+      ['Kepada', d.insurer?.name || d.customer?.name || ''],
+      ['No. Polisi / Pemilik', [v.plate_number, d.insured_name || d.customer?.name].filter(Boolean).join(' / ')],
+      ['No. Rangka / Mesin', [v.chassis_number, v.engine_number].filter(Boolean).join(' / ')],
+      ['Merk & Type', [v.brand, v.model].filter(Boolean).join(' / ')],
+      ['No. SPK', d.work_order?.spk_number || ''],
+      ...(d.complaint ? [['Keluhan', d.complaint]] : []),
+      ...(d.notes ? [['Catatan', d.notes]] : []),
+    ],
+    columns: [{ label: 'No', width: 10 }, { label: 'Qty', type: 'number', width: 10 }, { label: 'Uraian', width: 45 }, { label: 'Kode / satuan', width: 16 },
+      { label: 'Harga', type: 'money', width: 15 }, { label: 'Diskon %', type: 'number', width: 14 }, { label: 'Jumlah', type: 'money', width: 16 }],
+    rows,
+    totals: [null, null, null, null, null, 'GRAND TOTAL', Number(d.total)],
+  })
+}
 
 // Pratinjau & cetak estimasi (pop-up), mengikuti format surat estimasi perbaikan PT. 217 Autoworks Indonesia:
 // kop, tujuan surat, data kendaraan, lalu rincian I part kabin, II part boks, III jasa kabin, IV jasa boks.
@@ -18,10 +70,7 @@ export default function EstimatePreview({ id, onClose }) {
   const [signerId, setSignerId] = useState('')
   const kops = useLetterheads(d?.branch_id)
   useEffect(() => {
-    supabase.from('estimates')
-      .select(`*, branch:branches(*), vehicle:vehicles(*), customer:customers!estimates_customer_id_fkey(*),
-        insurer:customers!estimates_insurer_id_fkey(name), work_order:work_orders!estimates_work_order_id_fkey(spk_number),
-        estimate_items(*, part:parts(code))`)
+    supabase.from('estimates').select(EST_SELECT)
       .eq('id', id).single().then(async ({ data }) => {
         setD(data); setKopId(data?.letterhead_id || '')
         if (!data) return
@@ -51,7 +100,8 @@ export default function EstimatePreview({ id, onClose }) {
   ]
 
   return (
-    <PrintPreview title="Pratinjau estimasi" docTitle={'ESTIMASI ' + (v.plate_number || d.number) + (d.revision > 0 ? ' Rev ' + d.revision : '')} onClose={onClose}
+    <PrintPreview title="Pratinjau estimasi" docTitle={estFileName(d)} onClose={onClose}
+      actions={<button className="btn btn-excel" onClick={() => downloadEstimateXlsx(d, company)}>Unduh Excel</button>}
       toolbar={<>
         {kops.length > 1 && (
           <label className="row gap small">Kop
