@@ -10,7 +10,7 @@ import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
 import { PartPickerModal, ServicePickerModal, lineTotal, estimateGroups, partKey, partHistoryForVehicle, historyText } from '../components/ItemPickers'
-import EstimatePreview, { fetchEstimate, downloadEstimateXlsx } from '../components/EstimatePreview'
+import EstimatePreview, { fetchEstimate, fetchSigners, downloadEstimateXlsx } from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
 const EST_SELECT = `*, vehicle:vehicles(${VEHICLE_SELECT}), insurer:customers!estimates_insurer_id_fkey(id, name),
@@ -193,7 +193,8 @@ export default function EstimateEditor() {
       const { data: kops } = await supabase.from('letterheads').select('*').eq('branch_id', d.branch_id)
         .order('is_default', { ascending: false }).order('sort_order').order('created_at')
       const kop = resolveLetterhead(kops, d.letterhead_id, d.branch)
-      downloadEstimateXlsx(d, kop.company_name || d.branch?.name)
+      const signers = await fetchSigners(d.branch_id)
+      await downloadEstimateXlsx(d, kop, signers.find((x) => x.is_default))
     } catch (err) { setError(errMsg(err)) }
     setBusy(false)
   }
