@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { likeTerm, rupiah, tanggal, num, SECTIONS, sectionLabel } from '../lib/format'
-import { Modal } from './ui'
+import { Modal, Field, ErrorBox, NumberInput } from './ui'
 
 // Kunci untuk mengenali sparepart yang sama: sparepart katalog lewat part_id,
 // sparepart di luar katalog lewat keterangannya (huruf besar/kecil & spasi diabaikan).
+// Nomor part sebuah baris estimasi. Kolom part_no (029) bisa diedit per baris;
+// sebelum migrasi 029 dijalankan, nomor part diambil dari katalog.
+export function partNo(it) {
+  if (!it || it.item_type !== 'sparepart') return ''
+  return (it.part_no === undefined ? it.part?.code ?? it._code : it.part_no) || ''
+}
+
 export function partKey(it) {
   if (!it || it.item_type !== 'sparepart') return null
   if (it.part_id) return 'p:' + it.part_id
@@ -46,6 +53,15 @@ export async function vehicleMakes() {
   return [...new Set((data || []).map((x) => x.vehicle_make))].sort()
 }
 
+// Jenis mobil di katalog yang cocok dengan kendaraan ("merek tipe" atau mereknya saja)
+export function matchMake(list, vehicle) {
+  const norm = (x) => (x || '').trim().replace(/\s+/g, ' ').toUpperCase()
+  const brand = norm(vehicle?.brand)
+  const full = norm([vehicle?.brand, vehicle?.model].filter(Boolean).join(' '))
+  return [full, brand].find((x) => x && list.includes(x))
+    || (brand && list.find((m) => full.startsWith(m + ' ') || m === brand)) || ''
+}
+
 // Pilih sparepart dari katalog (khusus estimasi, tidak terhubung ke stok gudang).
 // section: kategori awal (kabin / boks). Katalog hanya menampilkan sparepart kategori itu.
 // vehicle: kendaraan di estimasi; jika "merek tipe" (mis. HINO 500) atau mereknya cocok dengan
@@ -55,8 +71,9 @@ export async function vehicleMakes() {
 // history: hasil partHistoryForVehicle, untuk info "pernah dipasang di kendaraan ini".
 // Pop-up tetap terbuka setelah memilih, jadi bisa menambah banyak sparepart sekaligus.
 // added: jumlah baris yang sudah ditambah selama pop-up terbuka (ditampilkan di bawah).
-export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], history = null, added = 0, section: initial = 'kabin', vehicle = null }) {
+export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], history = null, added = 0, section: initial = 'kabin', vehicle = null, canAddCatalog = false }) {
   const [term, setTerm] = useState('')
+  const [adding, setAdding] = useState(null) // isian awal pop-up tambah ke katalog
   const [dup, setDup] = useState(null) // { item, idx } menunggu pilihan pengguna
   const [flash, setFlash] = useState('') // nama item terakhir yang ditambahkan
   const inputRef = useRef(null)
@@ -68,11 +85,7 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
   useEffect(() => {
     vehicleMakes().then((list) => {
       setMakes(list)
-      const norm = (x) => (x || '').trim().replace(/\s+/g, ' ').toUpperCase()
-      const brand = norm(vehicle?.brand)
-      const full = norm([vehicle?.brand, vehicle?.model].filter(Boolean).join(' '))
-      const hit = [full, brand].find((x) => x && list.includes(x))
-        || (brand && list.find((m) => full.startsWith(m + ' ') || m === brand))
+      const hit = matchMake(list, vehicle)
       if (hit) setMake(hit)
     })
   }, [vehicle?.brand, vehicle?.model])
@@ -109,10 +122,10 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
     choose({
       item_type: 'sparepart', part_id: part.id, batch_id: null, service_id: null,
       description: part.name, unit: part.unit, qty: 1,
-      unit_price: Number(part.ref_sell_price || 0), discount_percent: 0, _code: part.code, section: part.section || section,
+      unit_price: Number(part.ref_sell_price || 0), discount_percent: 0, _code: part.code, part_no: part.code || '', section: part.section || section,
     })
   }
-  const base = { item_type: 'sparepart', part_id: null, batch_id: null, service_id: null, unit: 'pcs', qty: 1, discount_percent: 0, unit_price: 0, section }
+  const base = { item_type: 'sparepart', part_id: null, batch_id: null, service_id: null, part_no: '', unit: 'pcs', qty: 1, discount_percent: 0, unit_price: 0, section }
 
   if (dup) {
     const old = existing[dup.idx]
@@ -163,17 +176,25 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
           </button>
           )
         })}
+        {canAddCatalog && (
+          <button className="list-row" onClick={() => setAdding({ name: term.trim(), section, vehicle_make: make })}>
+            <div className="grow"><strong>+ Tambah sparepart baru ke katalog</strong><div className="muted small">Tersimpan di katalog dan langsung masuk ke estimasi ini</div></div>
+          </button>
+        )}
         <button className="list-row" onClick={() => choose({ ...base, description: term.trim() })}>
-          <div className="grow"><strong>+ Sparepart {sectionLabel(section).toLowerCase()} lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
+          <div className="grow"><strong>+ Sparepart {sectionLabel(section).toLowerCase()} lain (ketik manual)</strong><div className="muted small">{term.trim() ? `"${term.trim()}" · ` : ''}hanya untuk estimasi ini, tidak masuk katalog</div></div>
         </button>
       </div>
+      {adding && <CatalogAddModal type="sparepart" initial={adding} vehicle={vehicle} onClose={() => setAdding(null)}
+        onSaved={(row) => { setAdding(null); setTerm(''); pick(row) }} />}
     </Modal>
   )
 }
 
 // Pop-up tetap terbuka setelah memilih, jadi bisa menambah banyak jasa sekaligus.
-export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, section: initial = 'kabin' }) {
+export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, section: initial = 'kabin', canAddCatalog = false }) {
   const [term, setTerm] = useState('')
+  const [adding, setAdding] = useState(null)
   const [flash, setFlash] = useState('')
   const inputRef = useRef(null)
   const [rows, setRows] = useState([])
@@ -206,10 +227,17 @@ export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, 
             <span>{rupiah(s.standard_price)}</span>
           </button>
         ))}
+        {canAddCatalog && (
+          <button className="list-row" onClick={() => setAdding({ name: term.trim(), section })}>
+            <div className="grow"><strong>+ Tambah jasa baru ke katalog</strong><div className="muted small">Tersimpan di daftar jasa dan langsung masuk ke estimasi ini</div></div>
+          </button>
+        )}
         <button className="list-row" onClick={() => add({ ...base, service_id: null, description: term.trim() || '', unit_price: 0 }, true)}>
-          <div className="grow"><strong>+ Jasa {sectionLabel(section).toLowerCase()} lain (ketik manual)</strong>{term.trim() && <div className="muted small">"{term.trim()}"</div>}</div>
+          <div className="grow"><strong>+ Jasa {sectionLabel(section).toLowerCase()} lain (ketik manual)</strong><div className="muted small">{term.trim() ? `"${term.trim()}" · ` : ''}hanya untuk estimasi ini, tidak masuk daftar jasa</div></div>
         </button>
       </div>
+      {adding && <CatalogAddModal type="jasa" initial={adding} onClose={() => setAdding(null)}
+        onSaved={(s) => { setAdding(null); add({ ...base, section: s.section || section, service_id: s.id, description: s.name, unit_price: Number(s.standard_price) }, true) }} />}
     </Modal>
   )
 }
@@ -251,4 +279,101 @@ export const ESTIMATE_GROUPS = [
 ]
 export function estimateGroups(items) {
   return ESTIMATE_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.item_type === g.type && (i.section || 'kabin') === g.section) }))
+}
+
+// Tambah sparepart / jasa baru ke katalog langsung dari estimasi.
+// type: 'sparepart' | 'jasa'. initial: isian awal (nama, nomor part, harga, kategori perbaikan, ...).
+// onSaved(row, reused): row = baris katalog yang baru disimpan (parts / services).
+// Jika sparepart dengan nomor part + nama yang sama (atau jasa dengan nama yang sama di kategori
+// perbaikan yang sama) sudah ada, baris katalog itu yang dipakai, supaya katalog tidak dobel.
+export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, onSaved }) {
+  const isPart = type === 'sparepart'
+  const [f, setF] = useState({
+    code: initial.code || '', name: initial.name || '', section: initial.section || 'kabin',
+    vehicle_make: initial.vehicle_make || '', category: initial.category || '', unit: initial.unit || 'pcs',
+    price: initial.price ?? '',
+  })
+  const [makes, setMakes] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!isPart) return
+    vehicleMakes().then((list) => {
+      setMakes(list)
+      // Jenis mobil belum diisi: pakai jenis mobil katalog yang cocok dengan kendaraan di estimasi
+      const hit = matchMake(list, vehicle)
+      if (hit) setF((x) => (x.vehicle_make ? x : { ...x, vehicle_make: hit }))
+    })
+  }, [isPart, vehicle])
+  const up = (k) => (e) => setF({ ...f, [k]: e.target.value })
+
+  async function save(e) {
+    e.preventDefault()
+    const name = f.name.trim()
+    if (!name) return setError('Nama wajib diisi.')
+    setBusy(true); setError('')
+    try {
+      let row, reused = false
+      const exact = (x) => x.replace(/[\\%_]/g, '\\$&')
+      if (isPart) {
+        // Bahan tanpa nomor part memakai satuan sebagai kode (lihat 023), mis. NPN / METER / PCS
+        const code = (f.code.trim() || f.unit.trim() || 'NPN').toUpperCase()
+        const { data: same } = await supabase.from('parts').select('*').eq('section', f.section)
+          .ilike('code', exact(code)).ilike('name', exact(name)).limit(1)
+        if (same?.length) { row = same[0]; reused = true }
+        else {
+          const { data, error } = await supabase.from('parts').insert({
+            code, name, section: f.section, vehicle_make: f.vehicle_make.trim().toUpperCase() || null,
+            category: f.category.trim() || null, unit: f.unit.trim() || 'pcs',
+            ref_sell_price: f.price === '' || f.price === null ? null : Number(f.price), is_active: true,
+          }).select('*').single()
+          if (error) throw error
+          row = data
+        }
+      } else {
+        const { data: same } = await supabase.from('services').select('*').eq('section', f.section).ilike('name', exact(name)).limit(1)
+        if (same?.length) { row = same[0]; reused = true }
+        else {
+          const { data, error } = await supabase.from('services').insert({
+            name, section: f.section, category: f.category.trim() || null, standard_price: Number(f.price) || 0, is_active: true,
+          }).select('*').single()
+          if (error) throw error
+          row = data
+        }
+      }
+      onSaved(row, reused)
+    } catch (err) {
+      setError(/row-level security|permission/i.test(err?.message || '') ? 'Anda tidak punya akses menambah katalog.' : (err?.message || String(err)))
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Modal title={isPart ? 'Tambah sparepart ke katalog' : 'Tambah jasa ke katalog'} onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="catalog-add-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan ke katalog & pakai'}</button></>}>
+      <form id="catalog-add-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <div className="grid-2">
+          {isPart && <Field label="No. part" hint="Kosongkan untuk bahan tanpa nomor part (memakai satuan)"><input value={f.code} onChange={up('code')} autoFocus={!f.code} placeholder="53813-JAA110" /></Field>}
+          <Field label={isPart ? 'Nama sparepart' : 'Nama jasa'} required><input value={f.name} onChange={up('name')} required autoFocus={!isPart || Boolean(f.code)} /></Field>
+          <Field label="Kategori perbaikan" required>
+            <select value={f.section} onChange={up('section')}>
+              {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </Field>
+          {isPart && (
+            <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
+              <input list="catalog-add-makes" value={f.vehicle_make} onChange={up('vehicle_make')} placeholder="HINO 500, ISUZU ELF…" />
+              <datalist id="catalog-add-makes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
+            </Field>
+          )}
+          <Field label="Kategori"><input value={f.category} onChange={up('category')} placeholder={isPart ? 'Body, Lampu, Filter…' : 'Las, Cat, Ketok…'} /></Field>
+          {isPart && <Field label="Satuan"><input value={f.unit} onChange={up('unit')} placeholder="pcs, set, meter" /></Field>}
+          <Field label={isPart ? 'Harga untuk estimasi (Rp)' : 'Harga standar (Rp)'}>
+            <NumberInput value={f.price} onChange={(x) => setF({ ...f, price: x })} step={500} />
+          </Field>
+        </div>
+      </form>
+    </Modal>
+  )
 }

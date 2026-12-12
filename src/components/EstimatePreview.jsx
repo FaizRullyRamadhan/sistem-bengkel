@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { Loading } from './ui'
 import { PrintPreview } from './Preview'
-import { estimateGroups } from './ItemPickers'
+import { estimateGroups, partNo } from './ItemPickers'
 import { useLetterheads, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 import { downloadEstimateTemplate } from '../lib/estimateXlsx'
 
@@ -144,7 +144,7 @@ export default function EstimatePreview({ id, onClose }) {
                   <td>{g.no}.{n + 1}</td>
                   <td className="c">{angka(i.qty)}</td>
                   <td>{i.description}</td>
-                  <td>{i.item_type === 'sparepart' ? (i.part?.code || i.unit || '') : ''}</td>
+                  <td>{i.item_type === 'sparepart' ? (partNo(i) || i.unit || '') : ''}</td>
                   <td className="r">{angka(i.unit_price)}</td>
                   <td className="c">{Number(i.discount_percent) ? angka(i.discount_percent) + '%' : ''}</td>
                   <td className="r">{angka(i.line_total)}</td>
