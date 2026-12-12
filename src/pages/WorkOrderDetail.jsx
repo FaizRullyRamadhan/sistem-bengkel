@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { can, WO_STATUS, NEEDS_SPK, EST_STATUS } from '../lib/roles'
+import { can, WO_STATUS, NEEDS_SPK, EST_STATUS, WO_STAGE, WO_STAGES, SHOWS_STAGE } from '../lib/roles'
 import { num, rupiah, tanggal, tanggalJam, today, toLocalInput, fromLocalInput } from '../lib/format'
 import { fetchMechanics } from '../lib/queries'
 import { WO_SELECT } from '../lib/wo'
@@ -98,6 +98,16 @@ export default function WorkOrderDetail() {
     load()
   }
 
+  // Tahapan di dalam Dikerjakan. Saat Menunggu Sparepart tahap tetap bisa dicatat (status tidak berubah).
+  async function setStage(stage) {
+    setBusy(true); setError('')
+    const { error } = await supabase.from('work_orders').update({ work_stage: stage }).eq('id', w.id)
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    toast('Tahap: ' + WO_STAGE[stage])
+    load()
+  }
+
   async function setMechs(ids) {
     setError('')
     const del = await supabase.from('work_order_mechanics').delete().eq('work_order_id', w.id)
@@ -165,6 +175,27 @@ export default function WorkOrderDetail() {
             )
           })}
         </div>
+        {SHOWS_STAGE.includes(w.status) && (
+          <div className="stage-sub">
+            <h4>Tahap pengerjaan{w.status === 'menunggu_sparepart' && <span className="muted"> (berhenti, menunggu sparepart)</span>}</h4>
+            <div className="stepper stage-steps">
+              {WO_STAGES.map((st, i) => {
+                const cur = WO_STAGES.indexOf(w.work_stage)
+                return (
+                  <button key={st} className={'step' + (i === cur ? ' current' : i < cur ? ' done' : '')}
+                    disabled={!editWo || busy || i === cur} onClick={() => setStage(st)}>
+                    <span className="no">{i + 1}</span>{WO_STAGE[st]}
+                  </button>
+                )
+              })}
+              <button className="step" disabled={!editWo || busy} onClick={() => setStatus('selesai')}
+                title="Ubah status jadi Selesai">
+                <span className="no">{WO_STAGES.length + 1}</span>Selesai/Siap Diambil
+              </button>
+            </div>
+            {w.work_stage_at && <p className="small muted">Tahap {WO_STAGE[w.work_stage]} dimulai {tanggalJam(w.work_stage_at)}.</p>}
+          </div>
+        )}
         {!w.has_spk && <p className="small warn-text">Kendaraan belum SPK: boleh antri, tetapi belum bisa dikerjakan sampai No. SPK diisi.</p>}
         {w.status === 'batal' && <p className="small muted">Work order ini dibatalkan.</p>}
         {editWo && !closed && <button className="btn btn-link danger" onClick={() => setStatus('batal')}>Batalkan work order</button>}
