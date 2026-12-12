@@ -136,6 +136,33 @@ function Revenue() {
     }
   }
 
+  // Laporan omzet & laba satu nopol. workOrderIds membuat kop surat otomatis ikut estimasi kendaraan ini.
+  function plateReport(v, ls) {
+    const sold = ls.filter((l) => l.source === 'estimasi')
+    const used = ls.filter((l) => l.source !== 'estimasi')
+    const row = (l, value) => [SOURCE[l.source] || l.source, KIND_LABEL[l.kind] || l.kind, lineName(l) + (v.wos.length > 1 ? ' · ' + l.wo_number : ''), l.qty, l.unit, l.unit_price, value]
+    const bold = (label, value = null) => ({ bold: true, cells: [label, null, null, null, null, null, value] })
+    const rows = [
+      bold('Dijual (harga estimasi)'),
+      ...sold.map((l) => row(l, l.not_replaced ? null : l.amount)),
+      ...(v.diskon ? [['Diskon estimasi', null, null, null, null, null, -v.diskon]] : []),
+      bold('Omzet', v.omzet),
+      bold('Modal (harga beli barang & biaya jasa)'),
+      ...used.map((l) => row(l, l.modal)),
+      bold('Total modal', v.modal),
+    ]
+    return {
+      title: 'Laporan omzet & laba ' + v.plate,
+      subtitle: [v.wos.map((w) => w.wo_number).join(', '), v.wos.map((w) => w.spk_number).filter(Boolean).map((x) => 'SPK ' + x).join(', '), who(v),
+        'selesai ' + tanggal(v.done_date), 'harga estimasi, tanpa PPN'].filter(Boolean).join(' · '),
+      fileName: `omzet_${v.plate.replace(/\s+/g, '')}_${v.done_date}`,
+      workOrderIds: v.wos.map((w) => w.work_order_id),
+      columns: [{ label: 'Sumber' }, { label: 'Jenis' }, { label: 'Sparepart / jasa' }, { label: 'Qty', type: 'number' }, { label: 'Satuan' }, { label: 'Harga', type: 'money' }, { label: 'Jumlah', type: 'money' }],
+      rows,
+      totals: ['LABA KOTOR', null, null, null, null, null, v.laba],
+    }
+  }
+
   const toggle = (plate) => setOpen((o) => ({ ...o, [plate]: !o[plate] }))
   const allOpen = data?.byPlate.length > 0 && data.byPlate.every((v) => open[v.plate])
 
@@ -208,6 +235,12 @@ function Revenue() {
                           {open[v.plate] && (
                             <tr className="detail-row">
                               <td colSpan={7}>
+                                {ls.length > 0 && (
+                                  <div className="row gap wrap small" style={{ marginBottom: 8 }}>
+                                    <span className="grow muted">Laporan nopol ini memakai kop surat yang sama dengan estimasinya.</span>
+                                    <ReportButtons label="nopol ini" report={() => plateReport(v, ls)} />
+                                  </div>
+                                )}
                                 {!ls.length ? <span className="muted small">Belum ada estimasi atau barang dari gudang untuk nopol ini.</span> : (
                                   <>
                                     <div className="small"><b>Dijual (harga estimasi)</b></div>

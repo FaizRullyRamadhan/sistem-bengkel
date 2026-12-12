@@ -34,3 +34,33 @@ export function LetterheadOptions({ rows, value }) {
     <option key={l.id} value={l.id}>{l.company_name}{l.is_default ? ' (utama)' : ''}{l.is_active ? '' : ' (nonaktif)'}</option>
   ))
 }
+
+// Ambil kop surat satu cabang sekali (tanpa hook), dipakai saat tombol laporan ditekan.
+export async function loadLetterheads(branchId) {
+  if (!branchId) return []
+  const { data } = await supabase.from('letterheads').select('*').eq('branch_id', branchId)
+    .order('is_default', { ascending: false }).order('sort_order').order('created_at')
+  return data || []
+}
+
+// Kop yang sudah dipakai sebuah kendaraan (per nopol): ikut estimasi pertamanya;
+// kalau estimasinya belum punya kop, ikut invoice yang menagih work order itu.
+export async function letterheadForWorkOrders(woIds) {
+  const ids = (woIds || []).filter(Boolean)
+  if (!ids.length) return null
+  const est = await supabase.from('estimates').select('letterhead_id, is_additional, created_at')
+    .in('work_order_id', ids).not('letterhead_id', 'is', null)
+    .order('is_additional').order('created_at').limit(1)
+  if (est.data?.[0]) return est.data[0].letterhead_id
+  const inv = await supabase.from('invoice_work_orders').select('invoice:invoices(letterhead_id, status, created_at)').in('work_order_id', ids)
+  const list = (inv.data || []).map((x) => x.invoice).filter((i) => i?.letterhead_id && i.status !== 'batal')
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+  return list[0]?.letterhead_id || null
+}
+
+// Baris kop untuk Excel / cetak: nama perusahaan, alamat, kontak.
+export function letterheadLines(kop) {
+  const addr = [kop.address, kop.postal_code, kop.city].filter(Boolean).join(', ')
+  const contact = [kop.phone && 'No. HP: ' + kop.phone, kop.email && 'Email: ' + kop.email].filter(Boolean).join(' · ')
+  return [kop.company_name, addr, contact].filter(Boolean)
+}
