@@ -2,7 +2,7 @@
 // Angka ditulis sebagai angka asli dengan format ribuan (#,##0), jadi bisa langsung dijumlah di Excel
 // dan tampil 1.250.000 di Excel berbahasa Indonesia.
 //
-// sheet = { name, title, subtitle, info: [[label, value]], columns: [{ label, type: 'text'|'money'|'number', width }], rows: [[...]], totals: [...] }
+// sheet = { name, header: [baris kop], title, subtitle, info: [[label, value]], columns: [{ label, type: 'text'|'money'|'number', width }], rows: [[...]], totals: [...] }
 //   info: baris keterangan (label tebal) di atas tabel, mis. data kendaraan; infoCol = kolom nilainya (bawaan 1 = kolom B)
 //   rows: tiap baris array nilai, atau { cells: [...], bold: true } untuk baris tebal (mis. judul bagian / subtotal)
 
@@ -36,7 +36,7 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
 </styleSheet>`
 
-function sheetXml({ title, subtitle, info, infoCol = 1, columns, rows, totals }) {
+function sheetXml({ header, title, subtitle, info, infoCol = 1, columns, rows, totals }) {
   const out = []
   let r = 0
   const cell = (c, v, style, numeric) => {
@@ -49,7 +49,12 @@ function sheetXml({ title, subtitle, info, infoCol = 1, columns, rows, totals })
   const numStyle = (col, bold) => (col.type === 'money' ? (bold ? 3 : 2) : col.type === 'number' ? (bold ? 6 : 5) : bold ? 1 : 0)
   const isNum = (col) => col.type === 'money' || col.type === 'number'
 
-  if (title) row([(i) => cell(i, title, 4)])
+  // Kop surat: nama perusahaan (besar), lalu alamat & kontak
+  if (header?.length) {
+    header.forEach((h, n) => row([(i) => cell(i, h, n === 0 ? 4 : 0)]))
+    r += 1
+  }
+  if (title) row([(i) => cell(i, title, header?.length ? 1 : 4)])
   if (subtitle) row([(i) => cell(i, subtitle, 0)])
   if (title || subtitle) r += 1
   if (info?.length) {

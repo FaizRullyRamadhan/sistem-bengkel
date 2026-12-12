@@ -160,3 +160,10 @@
   .est-items .c-code { width: 80px; }
   .est-totals { min-width: 0; width: 100%; }
 }
+/* Kop surat di laporan */
+.rep-kop { display: flex; gap: 14px; align-items: center; border-bottom: 3px double #111; padding-bottom: 8px; margin-bottom: 12px; font-size: 12px; color: #222; }
+.rep-kop-logo { flex: none; }
+.rep-kop-logo img { max-width: 120px; max-height: 70px; object-fit: contain; display: block; }
+.rep-kop-text { flex: 1; }
+.rep-kop-name { font-size: 19px; font-weight: 800; letter-spacing: .01em; color: #111; margin-bottom: 2px; }
+.rep-kop + .rep-head { border-bottom: 1px solid #111; }
