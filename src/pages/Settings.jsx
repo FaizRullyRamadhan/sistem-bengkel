@@ -58,7 +58,7 @@ function Users() {
   return (
     <div className="mt">
       <div className="section-head tight">
-        <p className="muted small">Hanya Developer yang bisa melihat daftar ini. Mekanik tidak perlu akun. Datanya diatur di menu Mekanik.</p>
+        <p className="muted small">Hanya Developer yang bisa melihat daftar ini.</p>
         <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Pengguna</button>
       </div>
       <ErrorBox error={error} />

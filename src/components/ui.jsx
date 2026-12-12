@@ -331,7 +331,7 @@ function useFormValidation(push) {
   }, [push])
 }
 
-// Ubah beberapa isian teks sederhana (mis. nama & no. HP mekanik).
+// Ubah beberapa isian teks sederhana (mis. nama & no. HP).
 // onSubmit(values) mengembalikan pesan error, atau kosong bila berhasil.
 export function QuickEditModal({ title, fields, initial, onSubmit, onClose }) {
   const [f, setF] = useState(() => Object.fromEntries(fields.map((x) => [x.key, initial?.[x.key] ?? ''])))

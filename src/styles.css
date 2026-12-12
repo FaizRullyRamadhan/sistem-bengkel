@@ -393,7 +393,6 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 .wo-veh { font-weight: 500; font-size: .8125rem; color: var(--ink); }
 .wo-complaint { margin-top: 6px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wo-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); flex-wrap: wrap; }
-.wo-mech { display: inline-flex; align-items: center; gap: 4px; }
 .wo-row { position: relative; }
 .wo-row.no-spk { box-shadow: inset 3px 0 0 var(--nospk); }
 .wo-row.is-spk { box-shadow: inset 3px 0 0 var(--spk); }

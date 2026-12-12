@@ -1,10 +1,9 @@
-import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { toLocalInput, fromLocalInput } from '../lib/format'
-import { fetchMechanics, VEHICLE_SELECT } from '../lib/queries'
+import { VEHICLE_SELECT } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, ErrorBox, NumberInput, useToast, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
@@ -19,13 +18,10 @@ export default function WorkOrderNew() {
   const [km, setKm] = useState('')
   const [enteredAt, setEnteredAt] = useState(() => toLocalInput(new Date()))
   const [complaint, setComplaint] = useState('')
-  const [mechIds, setMechIds] = useState([])
-  const [mechanics, setMechanics] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    fetchMechanics(branch.id).then(setMechanics)
     const vid = sp.get('vehicle')
     if (vid) supabase.from('vehicles').select(VEHICLE_SELECT).eq('id', vid).single().then(({ data }) => { if (data) { setVehicle(data); setIns(insuranceFrom(data)) } })
   }, [branch.id, sp])
@@ -44,9 +40,6 @@ export default function WorkOrderNew() {
       entered_at: fromLocalInput(enteredAt) || new Date().toISOString(),
     }).select('id').single()
     if (error) { setBusy(false); return setError(errMsg(error)) }
-    if (mechIds.length) {
-      await supabase.from('work_order_mechanics').insert(mechIds.map((m) => ({ work_order_id: data.id, mechanic_id: m })))
-    }
     toast('Kendaraan masuk antrian (Belum SPK)')
     nav(`/work-order/${data.id}`, { replace: true })
   }
@@ -65,30 +58,10 @@ export default function WorkOrderNew() {
           </Field>
         </div>
         <Field label="Keluhan pelanggan"><textarea rows={3} value={complaint} onChange={(e) => setComplaint(e.target.value)} /></Field>
-        <Field label="Mekanik (opsional)">
-          <MechanicChecks mechanics={mechanics} value={mechIds} onChange={setMechIds} />
-        </Field>
         <div className="action-bar">
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Masukkan ke antrian'}</button>
         </div>
       </form>
-    </div>
-  )
-}
-
-export function MechanicChecks({ mechanics, value, onChange, disabled }) {
-  if (!mechanics.length) return <div className="muted small">Belum ada data mekanik. Tambahkan di menu Mekanik.</div>
-  return (
-    <div className="chips">
-      {mechanics.map((m) => {
-        const on = value.includes(m.id)
-        return (
-          <button type="button" key={m.id} disabled={disabled} className={'chip' + (on ? ' on' : '')}
-            onClick={() => onChange(on ? value.filter((x) => x !== m.id) : [...value, m.id])}>
-            {on && <Check size={14} strokeWidth={2} aria-hidden />}{m.name}
-          </button>
-        )
-      })}
     </div>
   )
 }
