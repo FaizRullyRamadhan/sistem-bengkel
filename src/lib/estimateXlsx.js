@@ -133,7 +133,7 @@ export async function downloadEstimateTemplate({ d, groups, kop, signer, fileNam
       at('A' + r, `${no}.${n + 1}`, { align: { vertical: 'middle' } })
       at('B' + r, qty, { align: center })
       merge(`C${r}:E${r}`); at('C' + r, it.description, { align: { horizontal: 'left', vertical: 'top', wrapText: true } })
-      at('F' + r, it.item_type === 'sparepart' ? (it.part?.code || it.unit || '') : '', { align: { horizontal: 'left', vertical: 'top', wrapText: true } })
+      at('F' + r, it.item_type === 'sparepart' ? ((it.part_no === undefined ? it.part?.code : it.part_no) || it.unit || '') : '', { align: { horizontal: 'left', vertical: 'top', wrapText: true } })
       at('H' + r, price, { numFmt: NUM, align: { horizontal: 'right', vertical: 'top' } })
       at('I' + r, disc ? disc / 100 : null, { numFmt: '0%', align: { horizontal: 'right', vertical: 'top' } })
       // dibulatkan seperti di aplikasi supaya grand total sama persis

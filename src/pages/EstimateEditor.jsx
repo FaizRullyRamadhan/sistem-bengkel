@@ -9,7 +9,7 @@ import { VEHICLE_SELECT, finishedVehicleIds } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
-import { PartPickerModal, ServicePickerModal, lineTotal, estimateGroups, partKey, partHistoryForVehicle, historyText } from '../components/ItemPickers'
+import { PartPickerModal, ServicePickerModal, CatalogAddModal, lineTotal, estimateGroups, partKey, partNo, partHistoryForVehicle, historyText } from '../components/ItemPickers'
 import EstimatePreview, { fetchEstimate, fetchSigners, downloadEstimateXlsx } from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
@@ -36,6 +36,7 @@ export default function EstimateEditor() {
   const [dirty, setDirty] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [partHistory, setPartHistory] = useState(null) // sparepart yang pernah dipasang di kendaraan ini
+  const [catalogRow, setCatalogRow] = useState(null) // indeks baris manual yang sedang disimpan ke katalog
   const [bulkDisc, setBulkDisc] = useState({ sparepart: 0, jasa: 0 }) // diskon % untuk semua part / semua jasa
   const kops = useLetterheads(est?.branch_id || branch.id)
 
@@ -71,7 +72,7 @@ export default function EstimateEditor() {
     }
     const { data, error } = await supabase.from('estimates').select(EST_SELECT).eq('id', id).single()
     if (error) return setError(errMsg(error))
-    const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code }))
+    const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code, part_no: partNo(i) }))
     setEst({ ...data, km: data.km ?? '', ...insuranceFrom(data), complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
     setItems(its)
     setBulkDisc({ sparepart: commonDiscount(its, 'sparepart'), jasa: commonDiscount(its, 'jasa') })
@@ -165,8 +166,8 @@ export default function EstimateEditor() {
         const { error } = await supabase.from('estimates').update(head).eq('id', estId)
         if (error) throw error
       }
-      const payload = items.map(({ item_type, part_id, batch_id, service_id, description, qty, unit, unit_price, discount_percent, section }) =>
-        ({ item_type, part_id, batch_id, service_id, description, qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0, section: section || 'kabin' }))
+      const payload = items.map(({ item_type, part_id, batch_id, service_id, description, part_no, qty, unit, unit_price, discount_percent, section }) =>
+        ({ item_type, part_id, batch_id, service_id, description, part_no: item_type === 'sparepart' ? (part_no || '').trim() : '', qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0, section: section || 'kabin' }))
       const { error } = await supabase.rpc('save_estimate_items', { p_estimate_id: estId, p_items: payload })
       if (error) throw error
       toast('Estimasi disimpan')
@@ -322,7 +323,7 @@ export default function EstimateEditor() {
 
       <div className={'items' + (seePrice ? '' : ' no-price')}>
         <div className="item-head">
-          <span>Keterangan</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
+          <span>Keterangan</span><span>No. Part</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
         </div>
         {!items.length && <div className="empty">Belum ada baris. {editable && 'Tambah sparepart atau jasa.'}</div>}
         {items.map((it, idx) => (
@@ -337,14 +338,21 @@ export default function EstimateEditor() {
               {editable ? (
                 <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} placeholder="Keterangan" aria-label={`Keterangan baris ${idx + 1}`} required />
               ) : <span>{it.description}</span>}
-              {it.item_type === 'sparepart' && (
-                <div className="muted small item-sub">
-                  {it.part_id ? it._code || 'Katalog' : 'Di luar katalog'}
-                  {dupRows.has(idx) && <> · <span className="warn-text">Dobel, sudah ada di baris {items.findIndex((x) => partKey(x) === partKey(it)) + 1}</span></>}
-                  {partHistory?.get(partKey(it)) && <> · <span className="warn-text">{historyText(partHistory.get(partKey(it)))}</span></>}
-                </div>
-              )}
+              {(() => {
+                const manual = it.item_type === 'sparepart' ? !it.part_id : !it.service_id
+                const canCat = editable && can(role, it.item_type === 'sparepart' ? 'editParts' : 'editServices')
+                const notes = []
+                if (manual) notes.push(<span key="m">Di luar katalog{canCat && <> · <button type="button" className="btn-link" onClick={() => setCatalogRow(idx)}>Simpan ke katalog</button></>}</span>)
+                if (dupRows.has(idx)) notes.push(<span key="d" className="warn-text">Dobel, sudah ada di baris {items.findIndex((x) => partKey(x) === partKey(it)) + 1}</span>)
+                if (partHistory?.get(partKey(it))) notes.push(<span key="h" className="warn-text">{historyText(partHistory.get(partKey(it)))}</span>)
+                return notes.length > 0 && <div className="muted small item-sub">{notes.flatMap((n, k) => (k ? [' · ', n] : [n]))}</div>
+              })()}
             </div>
+            <label className="item-pn"><span className="m-label">No. Part</span>
+              {it.item_type !== 'sparepart' ? <span className="muted">–</span>
+                : editable ? <input value={it.part_no || ''} onChange={(e) => setItem(idx, { part_no: e.target.value.toUpperCase() })} placeholder="No. part" aria-label={`Nomor part baris ${idx + 1}`} />
+                : <span>{it.part_no || <span className="muted">–</span>}</span>}
+            </label>
             <label className="item-num"><span className="m-label">Qty</span>
               {editable ? <NumberInput value={it.qty} onChange={(x) => setItem(idx, { qty: x })} /> : <span>{num(it.qty)} {it.unit}</span>}
             </label>
@@ -412,8 +420,20 @@ export default function EstimateEditor() {
 
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
       {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} existing={items} history={partHistory}
-        added={pickedCount} onAddQty={addQty} onClose={closePicker} onPick={addItem} />}
-      {picker === 'jasa' && <ServicePickerModal section={lastSection} existing={items} added={pickedCount} onClose={closePicker} onPick={addItem} />}
+        added={pickedCount} onAddQty={addQty} onClose={closePicker} onPick={addItem} canAddCatalog={can(role, 'editParts')} />}
+      {picker === 'jasa' && <ServicePickerModal section={lastSection} existing={items} added={pickedCount} onClose={closePicker} onPick={addItem} canAddCatalog={can(role, 'editServices')} />}
+      {catalogRow !== null && items[catalogRow] && (() => {
+        const it = items[catalogRow]
+        const isPart = it.item_type === 'sparepart'
+        return <CatalogAddModal type={it.item_type} onClose={() => setCatalogRow(null)}
+          initial={{ name: it.description, code: it.part_no, section: it.section, unit: it.unit || 'pcs', price: it.unit_price, }}
+          vehicle={est.vehicle}
+          onSaved={(row, reused) => {
+            setItem(catalogRow, isPart ? { part_id: row.id, _code: row.code, part_no: it.part_no || row.code } : { service_id: row.id })
+            setCatalogRow(null)
+            toast(`${row.name} ${reused ? 'sudah ada di katalog, baris ini sekarang memakai item katalog itu' : 'disimpan ke katalog'}. Klik Simpan untuk menyimpan estimasi.`)
+          }} />
+      })()}
     </div>
   )
 }
