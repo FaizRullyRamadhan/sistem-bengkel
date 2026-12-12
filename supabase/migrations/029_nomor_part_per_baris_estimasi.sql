@@ -14,12 +14,19 @@
 -- ---------------------------------------------------------------------
 alter table public.estimate_items add column if not exists part_no text;
 
+-- Estimasi yang sudah bukan draf dikunci oleh trigger estimate_items_lock.
+-- Kunci dimatikan sebentar khusus untuk mengisi nomor part baris lama
+-- (tidak mengubah harga / isi lain), lalu langsung dinyalakan lagi.
+alter table public.estimate_items disable trigger estimate_items_lock;
+
 update public.estimate_items i
    set part_no = p.code
   from public.parts p
  where i.part_id = p.id
    and i.part_no is null
    and nullif(btrim(p.code), '') is not null;
+
+alter table public.estimate_items enable trigger estimate_items_lock;
 
 -- ---------------------------------------------------------------------
 -- 2. Simpan baris estimasi (sekarang dengan nomor part)
