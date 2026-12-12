@@ -5,10 +5,8 @@ import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, NEEDS_SPK, EST_STATUS, WO_STAGE, WO_STAGES, SHOWS_STAGE } from '../lib/roles'
 import { num, rupiah, tanggal, tanggalJam, today, toLocalInput, fromLocalInput } from '../lib/format'
-import { fetchMechanics } from '../lib/queries'
 import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, StatusBadge, useToast, confirmDialog } from '../components/ui'
-import { MechanicChecks } from './WorkOrderNew'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { JasaModal, JASA_SELECT, deleteJasa } from '../components/JasaModals'
 import { StockOutModal, StockOutEditModal, CategoryTag, cancelStockOut } from '../components/StockModals'
@@ -21,7 +19,6 @@ export default function WorkOrderDetail() {
   const { role, branch } = useAuth()
   const toast = useToast()
   const [w, setW] = useState(null)
-  const [mechanics, setMechanics] = useState([])
   const [error, setError] = useState('')
   const [spkOpen, setSpkOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
@@ -52,14 +49,12 @@ export default function WorkOrderDetail() {
     setInvoices(all.filter((x, i) => all.findIndex((y) => y.id === x.id) === i))
   }, [id])
   useEffect(() => { load() }, [load])
-  useEffect(() => { fetchMechanics(branch.id).then(setMechanics) }, [branch.id])
 
   if (!w) return error ? <ErrorBox error={error} /> : <Loading />
 
   const editWo = can(role, 'editWorkOrders')
   const seePrice = can(role, 'viewSellPrice') // Gudang melihat isi pekerjaan tanpa harga
   const editSpk = can(role, 'editSpk')
-  const mechIds = (w.work_order_mechanics || []).map((m) => m.mechanic?.id).filter(Boolean)
   const items = (w.work_order_items || []).sort((a, b) => a.sort_order - b.sort_order)
   const ests = (w.estimates || []).filter((e) => e.is_latest)
     .sort((a, b) => Number(a.is_additional) - Number(b.is_additional) || a.created_at.localeCompare(b.created_at))
@@ -105,17 +100,6 @@ export default function WorkOrderDetail() {
     setBusy(false)
     if (error) return setError(errMsg(error))
     toast('Tahap: ' + WO_STAGE[stage])
-    load()
-  }
-
-  async function setMechs(ids) {
-    setError('')
-    const del = await supabase.from('work_order_mechanics').delete().eq('work_order_id', w.id)
-    if (del.error) return setError(errMsg(del.error))
-    if (ids.length) {
-      const { error } = await supabase.from('work_order_mechanics').insert(ids.map((m) => ({ work_order_id: w.id, mechanic_id: m })))
-      if (error) return setError(errMsg(error))
-    }
     load()
   }
 
@@ -262,11 +246,6 @@ export default function WorkOrderDetail() {
           {invoiced && <p className="small muted">Work order ini sudah masuk invoice terbit, jadi pekerjaannya terkunci. Batalkan invoice untuk mengubahnya.</p>}
         </div>
       )}
-
-      <div className="card">
-        <h3 className="section-title">Mekanik</h3>
-        <MechanicChecks mechanics={mechanics} value={mechIds} onChange={setMechs} disabled={!editWo || closed} />
-      </div>
 
       <div className="card">
         <div className="section-head tight">

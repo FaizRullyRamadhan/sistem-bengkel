@@ -132,9 +132,8 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 1. Buka alamat aplikasi, login dengan akun Developer (atau Pemilik).
 2. **Pengaturan → Cabang:** lengkapi nama bengkel, alamat, telepon (dipakai di cetakan estimasi).
 3. **Pengaturan → Pengguna → + Pengguna** (khusus Developer): buat akun untuk Pemilik, Kepala Bengkel, Admin, Finance, Gudang. Berikan email & password awal ke masing-masing.
-4. **Mekanik:** tambahkan nama-nama mekanik.
-5. **Daftar Jasa** (Pemilik/Finance) dan **Katalog Sparepart** (Pemilik/Gudang): isi data awal.
-6. **Pelanggan:** tambahkan perusahaan asuransi dengan jenis **Asuransi**, supaya bisa dipilih di estimasi dan work order.
+4. **Daftar Jasa** (Pemilik/Finance) dan **Katalog Sparepart** (Pemilik/Gudang): isi data awal.
+5. **Pelanggan:** tambahkan perusahaan asuransi dengan jenis **Asuransi**, supaya bisa dipilih di estimasi dan work order.
 
 ## Pasang di HP Android
 
@@ -156,7 +155,7 @@ Setiap kali ada perubahan kode yang digabung (merge) ke branch `main`, Cloudflar
 4. Jika estimasi perlu diubah, klik **Buat revisi**, ubah, lalu **Simpan & perbarui work order**. Isi work order diganti dengan revisi terbaru. Versi lama tetap tersimpan di riwayat.
 5. Jika saat pengerjaan ditemukan pekerjaan lain, buka work order → **+ Pengerjaan tambahan (unit baru)**, isi **Catatan pengerjaan tambahan**, lalu **Masukkan ke work order**. Pengerjaan tambahan menjadi **unit work order baru** dengan No. SPK sendiri, walaupun no. polisinya sama. Unit ini diberi penanda ungu **Pengerjaan tambahan** di papan antrian dan tertaut ke work order asalnya.
 6. Saat SPK terbit, buka work order → **Isi No. SPK** (Admin juga bisa). Kartu berubah hijau (**Sudah SPK**).
-7. Kepala Bengkel mengubah status: **Dikerjakan → Menunggu Sparepart → Selesai → Diambil**, dan memilih mekanik.
+7. Kepala Bengkel mengubah status: **Dikerjakan → Menunggu Sparepart → Selesai → Diambil**.
 8. Setelah **Diambil**, kendaraan hilang dari Papan Antrian. Datanya tetap tersimpan dan bisa dilihat di menu **Work Order** (pilih status "Diambil") atau di **Kendaraan → Riwayat servis**.
 
 ## Hak akses per peran
@@ -172,7 +171,7 @@ Keterangan: **ubah** = bisa menambah & mengubah, **lihat** = hanya melihat, ✓ 
 | Estimasi (buat, revisi, cetak) | ubah | ubah | ubah | lihat | lihat | lihat (tanpa harga) |
 | Masukkan estimasi ke work order & pengerjaan tambahan | ✓ | ✓ | ✓ | – | – | – |
 | Isi No. SPK | ✓ | ✓ | ✓ | ✓ | – | – |
-| Work order: status, pilih mekanik, catatan, tanggal masuk & keluar | ubah | ubah | ubah | ubah | lihat | lihat (tanpa harga) |
+| Work order: status, catatan, tanggal masuk & keluar | ubah | ubah | ubah | ubah | lihat | lihat (tanpa harga) |
 | Katalog sparepart (untuk estimasi) | ubah | ubah | ubah | lihat | lihat | lihat |
 | Daftar jasa (untuk estimasi) | ubah | ubah | ubah | lihat | ubah | – |
 | Input Jasa (jasa omzet per nopol) | ubah | ubah | ubah | – | ubah | – |
@@ -189,13 +188,11 @@ Keterangan: **ubah** = bisa menambah & mengubah, **lihat** = hanya melihat, ✓ 
 | Laporan: omzet & laba, piutang, hutang, stok (cetak/Excel) | lihat | lihat | lihat | – | lihat | – |
 | Pengaturan Invoice: kop, nomor & syarat, kolom tambahan | ubah | ubah | ubah | – | lihat | – |
 | Pengaturan Invoice: rekening bank & penandatangan | ubah | ubah | ubah | – | ubah | – |
-| Daftar mekanik (tambah, ubah nama & HP, nonaktifkan) | ubah | ubah | ubah | – | – | – |
 | Pengaturan cabang | ✓ | ✓ | – | – | – | – |
 | Akun pengguna (lihat daftar, tambah, ubah peran, nonaktifkan) | ubah | – | – | – | – | – |
 
 Catatan:
 - Developer punya semua akses Pemilik, ditambah satu-satunya yang bisa melihat daftar akun dan mengelola akun pengguna.
-- Tidak ada peran login "Mekanik". Mekanik hanya daftar nama yang dipilih di work order.
 - Gudang bisa melihat no. polisi dan data kendaraan, tetapi tidak bisa melihat nama, HP, dan alamat pelanggan.
 - Admin bisa melihat daftar barang gudang, sisa stok, dan harga jual, tetapi tidak bisa melihat harga beli / modal. Admin membuka Supplier dari menu **Supplier**.
 - Kepala Bengkel bisa menambah barang gudang baru saat barang masuk, tetapi tidak bisa mengubah data barang yang sudah ada (nama, stok minimum) atau harga jual batch.
@@ -204,7 +201,7 @@ Catatan:
 - Kendaraan yang work order-nya sudah **Selesai** (menunggu diambil) tidak muncul saat membuat estimasi baru dan tidak bisa dibuatkan estimasi. Setelah kendaraan **Diambil**, estimasi baru bisa dibuat lagi. Jika masih ada pekerjaan, ubah status work order-nya kembali ke **Dikerjakan**.
 - Daftar Estimasi menyembunyikan kendaraan yang sudah Selesai / Diambil. Centang **Tampilkan kendaraan yang sudah selesai** untuk melihatnya.
 - Tanggal & jam masuk diisi saat kendaraan masuk (bisa diubah). Saat status diubah ke **Diambil**, tanggal & jam keluar bisa diatur. Semua tanggal bisa diubah lagi lewat **Ubah tanggal** di work order.
-- Data yang salah input bisa diubah: barang masuk & keluar (kartu stok atau halaman work order), pembelian (**Ubah pembelian**), pembayaran hutang dan pembayaran invoice (**Ubah** di baris pembayaran), mekanik, penandatangan, dan nama kolom invoice. Jumlah barang tidak bisa dikurangi di bawah jumlah yang sudah keluar, dan cara bayar pembelian (tunai/tempo) tidak bisa diubah.
+- Data yang salah input bisa diubah: barang masuk & keluar (kartu stok atau halaman work order), pembelian (**Ubah pembelian**), pembayaran hutang dan pembayaran invoice (**Ubah** di baris pembayaran), penandatangan, dan nama kolom invoice. Jumlah barang tidak bisa dikurangi di bawah jumlah yang sudah keluar, dan cara bayar pembelian (tunai/tempo) tidak bisa diubah.
 
 ## Biaya
 

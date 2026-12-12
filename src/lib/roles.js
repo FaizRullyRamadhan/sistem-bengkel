@@ -21,7 +21,7 @@ const RULES = {
   applyEstimate:  [P, KB],           // masukkan estimasi ke work order & pengerjaan tambahan
   viewWorkOrders: [P, KB, AD, FI, GU],
   createWorkOrders: [P, KB],         // kendaraan masuk
-  editWorkOrders: [P, KB, AD],       // status, mekanik, catatan, batalkan work order
+  editWorkOrders: [P, KB, AD],       // status, catatan, batalkan work order
   editParts:      [P, KB],
   viewServices:   [P, KB, AD, FI],
   editServices:   [P, KB, FI],
@@ -46,7 +46,6 @@ const RULES = {
   viewReports:    [P, KB, FI],
   viewJasaOmzet:  [P, KB, FI],   // biaya jasa per nopol (modal di laporan laba)
   editJasaOmzet:  [P, KB, FI],
-  editMechanics:  [P, KB],
   settings:       [P],
   manageUsers:    [DEV],
 }

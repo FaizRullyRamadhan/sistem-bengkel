@@ -2,7 +2,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useState } from 'react'
 import {
   SquareKanban, ClipboardList, Calculator, ReceiptText, Wrench, ChartColumn, Users, Car, BookOpen,
-  Warehouse, ShoppingCart, Truck, ListChecks, HardHat, FileCog, Settings, Menu, LogOut,
+  Warehouse, ShoppingCart, Truck, ListChecks, FileCog, Settings, Menu, LogOut,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
 import { can, ROLE_LABEL } from '../lib/roles'
@@ -28,7 +28,6 @@ const MENU = [
     // Supplier biasanya dibuka dari Pembelian; menu sendiri untuk peran yang tidak bisa membuka Pembelian (Admin).
     { to: '/supplier', label: 'Supplier', icon: Truck, perm: 'viewSuppliers', unless: 'viewPurchases' },
     { to: '/jasa', label: 'Daftar Jasa', icon: ListChecks, perm: 'viewServices' },
-    { to: '/mekanik', label: 'Mekanik', icon: HardHat, perm: 'editMechanics' },
   ] },
   { group: 'Pengaturan', items: [
     { to: '/pengaturan-invoice', label: 'Pengaturan Invoice', icon: FileCog, perm: 'invoiceSettings' },

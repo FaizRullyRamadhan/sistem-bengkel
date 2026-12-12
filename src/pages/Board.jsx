@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Wrench } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, WO_ACTIVE, WO_STAGE, WO_STAGES } from '../lib/roles'
@@ -134,7 +133,6 @@ export default function Board() {
 
 function WoCard({ w }) {
   const days = hariSejak(w.entered_at)
-  const mechs = (w.work_order_mechanics || []).map((m) => m.mechanic?.name).filter(Boolean)
   return (
     <Link to={`/work-order/${w.id}`} className={'wo-card ' + (w.has_spk ? 'is-spk' : 'no-spk') + (w.is_additional ? ' is-extra' : '')}>
       <div className="wo-card-top">
@@ -148,7 +146,6 @@ function WoCard({ w }) {
       <StageMeter w={w} />
       <div className="wo-card-foot small">
         <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'}>{days === 0 ? 'Masuk hari ini' : `${days} hari`}</span>
-        {mechs.length > 0 && <span className="muted wo-mech"><Wrench size={13} strokeWidth={1.75} aria-hidden />{mechs.join(', ')}</span>}
       </div>
     </Link>
   )

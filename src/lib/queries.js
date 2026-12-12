@@ -45,13 +45,6 @@ export async function fetchInsurers() {
   return data || []
 }
 
-export async function fetchMechanics(branchId) {
-  let q = supabase.from('mechanics').select('*').eq('is_active', true).order('name')
-  if (branchId) q = q.eq('branch_id', branchId)
-  const { data } = await q
-  return data || []
-}
-
 // Cari perusahaan asuransi berdasarkan nama; jika belum ada, dibuat otomatis (jenis "asuransi").
 export async function resolveInsurer(name) {
   const n = (name || '').trim()

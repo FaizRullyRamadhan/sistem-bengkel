@@ -18,7 +18,6 @@ import Parts from './pages/Parts'
 import Services from './pages/Services'
 import Estimates from './pages/Estimates'
 import EstimateEditor from './pages/EstimateEditor'
-import Mechanics from './pages/Mechanics'
 import Settings from './pages/Settings'
 import Stock from './pages/Stock'
 import StockCard from './pages/StockCard'
@@ -81,7 +80,6 @@ function Gate() {
         <Route path="laporan" element={guard('viewReports', <Reports />)} />
         <Route path="input-jasa" element={guard('viewJasaOmzet', <JasaOmzet />)} />
         <Route path="jasa" element={guard('viewServices', <Services />)} />
-        <Route path="mekanik" element={guard('editMechanics', <Mechanics />)} />
         <Route path="pengaturan" element={guard('settings', <Settings />)} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
