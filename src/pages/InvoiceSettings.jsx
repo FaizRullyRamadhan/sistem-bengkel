@@ -107,8 +107,8 @@ function LetterheadModal({ kop, branch, count, onClose, onSaved }) {
       if (file) {
         const ext = (file.name.split('.').pop() || 'png').toLowerCase()
         const path = `logo-${branch.code}-${Date.now()}.${ext}`
-        const { error } = await supabase.storage.from('branding').upload(path, file, { upsert: true, contentType: file.type })
-        if (error) throw error
+        const { error } = await supabase.storage.from('branding').upload(path, file, { contentType: file.type || undefined })
+        if (error) throw new Error(`Logo gagal diunggah: ${errMsg(error)}. Pastikan SQL 031 sudah dijalankan di Supabase.`)
         logo_url = supabase.storage.from('branding').getPublicUrl(path).data.publicUrl
       }
       const payload = {
