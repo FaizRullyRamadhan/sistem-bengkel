@@ -600,3 +600,19 @@ a.stat { text-decoration: none !important; }
 /* Tombol unduh Excel di laporan */
 .btn-excel { color: #1d6f42; border-color: #1d6f42; }
 .btn-excel:hover:not(:disabled) { background: #e8f3ec; }
+
+/* ---------- Tahapan pengerjaan (di dalam Dikerjakan) ---------- */
+.stage-meter { margin-top: 8px; }
+.stage-bar { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin-bottom: 4px; }
+.stage-bar span { height: 5px; border-radius: 3px; background: var(--surface-3); }
+.stage-bar span.done { background: var(--info); opacity: .45; }
+.stage-bar span.now { background: var(--info); }
+.stage-label b { font-weight: 600; color: var(--info); }
+.stage-sum { display: flex; flex-wrap: wrap; gap: 4px; margin: -2px 0 8px; }
+.stage-sum span { font-size: .6875rem; background: var(--info-bg); color: var(--info); border-radius: 4px; padding: 1px 6px; }
+.stage-steps .step { padding: 8px 12px; }
+.stage-steps .step .no { font-family: var(--mono); font-size: .75rem; opacity: .7; }
+.stage-steps .step.done { background: var(--info-bg); border-color: transparent; color: var(--info); }
+.stage-steps .step.current { background: var(--info); border-color: var(--info); }
+.stage-sub { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.stage-sub h4 { margin: 0 0 8px; font-size: .8125rem; font-weight: 600; }

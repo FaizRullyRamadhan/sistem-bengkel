@@ -68,6 +68,19 @@ export const WO_STATUS = {
 export const WO_ACTIVE = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai']
 export const NEEDS_SPK = ['dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
 
+// Tahapan di dalam status Dikerjakan (body repair). Tahap ke-7 "Selesai/Siap Diambil" = status Selesai.
+export const WO_STAGE = {
+  bongkar: 'Bongkar',
+  ketok_las: 'Ketok dan Las',
+  dempul: 'Pendempulan',
+  cat: 'Pengecatan',
+  poles_pasang: 'Poles & Pasang',
+  finishing: 'Finishing',
+}
+export const WO_STAGES = Object.keys(WO_STAGE)
+// Tahap ditampilkan selama kendaraan Dikerjakan atau Menunggu Sparepart (berhenti di tahap itu)
+export const SHOWS_STAGE = ['dikerjakan', 'menunggu_sparepart']
+
 // 'disetujui' sekarang berarti estimasi sudah dimasukkan ke work order (tanpa menunggu persetujuan pelanggan).
 export const EST_STATUS = { draf: 'Draf', dikirim: 'Dikirim', disetujui: 'Masuk WO', ditolak: 'Ditolak' }
 

@@ -6,6 +6,7 @@ import { can, WO_STATUS } from '../lib/roles'
 import { likeTerm, tanggal } from '../lib/format'
 import { WO_SELECT } from '../lib/wo'
 import { PageHead, Loading, Empty, SpkBadge, StatusBadge } from '../components/ui'
+import { stageText } from '../components/Stage'
 
 export default function WorkOrders() {
   const { role, branch } = useAuth()
@@ -62,6 +63,7 @@ export default function WorkOrders() {
               </div>
               <SpkBadge hasSpk={w.has_spk} />
               <StatusBadge status={w.status} labels={WO_STATUS} />
+              {stageText(w) && <span className="small muted">{stageText(w)}</span>}
             </Link>
           ))}
         </div>

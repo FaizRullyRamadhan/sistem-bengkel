@@ -3,11 +3,12 @@ import { Link } from 'react-router-dom'
 import { Wrench } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { can, WO_STATUS, WO_ACTIVE } from '../lib/roles'
+import { can, WO_STATUS, WO_ACTIVE, WO_STAGE, WO_STAGES } from '../lib/roles'
 import { hariSejak } from '../lib/format'
 import { WO_SELECT, SPK_WARN_DAYS } from '../lib/wo'
 import { PageHead, Loading, SpkBadge } from '../components/ui'
 import { countLowStock } from './Stock'
+import { StageMeter } from '../components/Stage'
 
 export default function Board() {
   const { role, branch } = useAuth()
@@ -109,6 +110,14 @@ export default function Board() {
           return (
             <section key={s} className={'board-col' + (mobileCol === s ? ' m-show' : '')}>
               <h3>{WO_STATUS[s]} <span className="count">{col.length}</span></h3>
+              {s === 'dikerjakan' && col.length > 0 && (
+                <div className="stage-sum">
+                  {WO_STAGES.map((st) => {
+                    const n = col.filter((w) => w.work_stage === st).length
+                    return n > 0 && <span key={st}>{WO_STAGE[st]} {n}</span>
+                  })}
+                </div>
+              )}
               {col.map((w) => <WoCard key={w.id} w={w} />)}
               {!col.length && <div className="board-empty">Kosong</div>}
             </section>
@@ -136,6 +145,7 @@ function WoCard({ w }) {
       <div className="wo-veh">{[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' · ')}</div>
       <div className="small muted">{w.insurer?.name || w.customer?.name}</div>
       {w.complaint && <div className="small wo-complaint">{w.complaint}</div>}
+      <StageMeter w={w} />
       <div className="wo-card-foot small">
         <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'}>{days === 0 ? 'Masuk hari ini' : `${days} hari`}</span>
         {mechs.length > 0 && <span className="muted wo-mech"><Wrench size={13} strokeWidth={1.75} aria-hidden />{mechs.join(', ')}</span>}
