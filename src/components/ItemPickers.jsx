@@ -5,11 +5,12 @@ import { Modal, Field, ErrorBox, NumberInput } from './ui'
 
 // Kunci untuk mengenali sparepart yang sama: sparepart katalog lewat part_id,
 // sparepart di luar katalog lewat keterangannya (huruf besar/kecil & spasi diabaikan).
-// Nomor part sebuah baris estimasi. Kolom part_no (029) bisa diedit per baris;
-// sebelum migrasi 029 dijalankan, nomor part diambil dari katalog.
+// Nomor part sebuah baris estimasi. Kolom part_no (029) bisa diedit per baris.
+// Jika kosong (baris lama, migrasi 029 belum lengkap, atau tersimpan oleh versi aplikasi lama),
+// nomor part diambil dari katalog supaya tidak hilang.
 export function partNo(it) {
   if (!it || it.item_type !== 'sparepart') return ''
-  return (it.part_no === undefined ? it.part?.code ?? it._code : it.part_no) || ''
+  return (it.part_no || it.part?.code || it._code || '').trim()
 }
 
 export function partKey(it) {
