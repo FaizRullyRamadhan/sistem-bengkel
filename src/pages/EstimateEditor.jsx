@@ -37,6 +37,7 @@ export default function EstimateEditor() {
   const [previewOpen, setPreviewOpen] = useState(false)
   const [partHistory, setPartHistory] = useState(null) // sparepart yang pernah dipasang di kendaraan ini
   const [catalogRow, setCatalogRow] = useState(null) // indeks baris manual yang sedang disimpan ke katalog
+  const [catalogDone, setCatalogDone] = useState(() => new Set()) // baris estimasi terkunci yang sudah disimpan ke katalog
   const [bulkDisc, setBulkDisc] = useState({ sparepart: 0, jasa: 0 }) // diskon % untuk semua part / semua jasa
   const kops = useLetterheads(est?.branch_id || branch.id)
 
@@ -340,9 +341,11 @@ export default function EstimateEditor() {
               ) : <span>{it.description}</span>}
               {(() => {
                 const manual = it.item_type === 'sparepart' ? !it.part_id : !it.service_id
-                const canCat = editable && can(role, it.item_type === 'sparepart' ? 'editParts' : 'editServices')
+                // Simpan ke katalog tetap bisa walau estimasi sudah terkunci (sudah masuk work order / versi lama):
+                // yang disimpan hanya katalognya, isi estimasi tidak berubah.
+                const canCat = Boolean(est.id || editable) && can(role, it.item_type === 'sparepart' ? 'editParts' : 'editServices')
                 const notes = []
-                if (manual) notes.push(<span key="m">Di luar katalog{canCat && <> · <button type="button" className="btn-link" onClick={() => setCatalogRow(idx)}>Simpan ke katalog</button></>}</span>)
+                if (manual) notes.push(<span key="m">Di luar katalog{canCat && (catalogDone.has(idx) ? <> · <span>sudah disimpan ke katalog</span></> : <> · <button type="button" className="btn-link" onClick={() => setCatalogRow(idx)}>Simpan ke katalog</button></>)}</span>)
                 if (dupRows.has(idx)) notes.push(<span key="d" className="warn-text">Dobel, sudah ada di baris {items.findIndex((x) => partKey(x) === partKey(it)) + 1}</span>)
                 if (partHistory?.get(partKey(it))) notes.push(<span key="h" className="warn-text">{historyText(partHistory.get(partKey(it)))}</span>)
                 return notes.length > 0 && <div className="muted small item-sub">{notes.flatMap((n, k) => (k ? [' · ', n] : [n]))}</div>
@@ -429,8 +432,13 @@ export default function EstimateEditor() {
           initial={{ name: it.description, code: it.part_no, section: it.section, unit: it.unit || 'pcs', price: it.unit_price, }}
           vehicle={est.vehicle}
           onSaved={(row, reused) => {
-            setItem(catalogRow, isPart ? { part_id: row.id, _code: row.code, part_no: it.part_no || row.code } : { service_id: row.id })
             setCatalogRow(null)
+            if (!editable) {
+              // Estimasi terkunci: hanya katalog yang bertambah, baris estimasi dibiarkan apa adanya
+              setCatalogDone((s) => new Set(s).add(catalogRow))
+              return toast(`${row.name} ${reused ? 'sudah ada di katalog' : 'disimpan ke katalog'}. Bisa langsung dipilih di estimasi berikutnya.`)
+            }
+            setItem(catalogRow, isPart ? { part_id: row.id, _code: row.code, part_no: it.part_no || row.code } : { service_id: row.id })
             toast(`${row.name} ${reused ? 'sudah ada di katalog, baris ini sekarang memakai item katalog itu' : 'disimpan ke katalog'}. Klik Simpan untuk menyimpan estimasi.`)
           }} />
       })()}
