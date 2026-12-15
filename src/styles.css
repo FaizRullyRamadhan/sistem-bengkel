@@ -461,6 +461,7 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 .item-num { display: flex; flex-direction: column; text-align: right; }
 .item-num input { text-align: right; padding: 7px 8px; }
 .item-total { font-variant-numeric: tabular-nums; font-weight: 500; }
+.item-total input { font-weight: 600; font-variant-numeric: tabular-nums; }
 .item-act { display: flex; justify-content: flex-end; gap: 2px; }
 .m-label { display: none; }
 .item-group-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 16px 6px; background: var(--surface-2); border-bottom: 1px solid var(--line); font-size: .8125rem; font-weight: 600; letter-spacing: .01em; }
