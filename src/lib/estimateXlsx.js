@@ -137,7 +137,9 @@ export async function downloadEstimateTemplate({ d, groups, kop, signer, fileNam
       at('H' + r, price, { numFmt: NUM, align: { horizontal: 'right', vertical: 'top' } })
       at('I' + r, disc ? disc / 100 : null, { numFmt: '0%', align: { horizontal: 'right', vertical: 'top' } })
       // dibulatkan seperti di aplikasi supaya grand total sama persis
-      at('J' + r, { formula: `ROUND((H${r}-(H${r}*I${r}))*B${r},0)`, result: Number(it.line_total) }, { numFmt: NUM, align: { horizontal: 'right', vertical: 'top' } })
+      // Jumlah akhir hasil nego ditulis sebagai angka, bukan rumus harga x qty - diskon
+      const nego = it.final_total !== null && it.final_total !== undefined
+      at('J' + r, nego ? Number(it.line_total) : { formula: `ROUND((H${r}-(H${r}*I${r}))*B${r},0)`, result: Number(it.line_total) }, { numFmt: NUM, align: { horizontal: 'right', vertical: 'top' } })
     })
     const last = r
     r += 2

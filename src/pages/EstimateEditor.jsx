@@ -9,7 +9,7 @@ import { VEHICLE_SELECT, finishedVehicleIds } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
-import { PartPickerModal, ServicePickerModal, CatalogAddModal, lineTotal, patchForTotal, estimateGroups, partKey, partNo, partHistoryForVehicle, historyText } from '../components/ItemPickers'
+import { PartPickerModal, ServicePickerModal, CatalogAddModal, lineTotal, hasFinal, estimateGroups, partKey, partNo, partHistoryForVehicle, historyText } from '../components/ItemPickers'
 import EstimatePreview, { fetchEstimate, fetchSigners, downloadEstimateXlsx } from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
@@ -73,7 +73,7 @@ export default function EstimateEditor() {
     }
     const { data, error } = await supabase.from('estimates').select(EST_SELECT).eq('id', id).single()
     if (error) return setError(errMsg(error))
-    const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code, part_no: partNo(i) }))
+    const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code, part_no: partNo(i), final_total: i.final_total === null ? null : Number(i.final_total) }))
     setEst({ ...data, km: data.km ?? '', ...insuranceFrom(data), complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
     setItems(inGroupOrder(its))
     setBulkDisc({ sparepart: commonDiscount(its, 'sparepart'), jasa: commonDiscount(its, 'jasa') })
@@ -177,8 +177,8 @@ export default function EstimateEditor() {
         const { error } = await supabase.from('estimates').update(head).eq('id', estId)
         if (error) throw error
       }
-      const payload = inGroupOrder(items).map(({ item_type, part_id, batch_id, service_id, description, part_no, qty, unit, unit_price, discount_percent, section }) =>
-        ({ item_type, part_id, batch_id, service_id, description, part_no: item_type === 'sparepart' ? (part_no || '').trim() : '', qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0, section: section || 'kabin' }))
+      const payload = inGroupOrder(items).map(({ item_type, part_id, batch_id, service_id, description, part_no, qty, unit, unit_price, discount_percent, section, final_total }) =>
+        ({ item_type, part_id, batch_id, service_id, description, part_no: item_type === 'sparepart' ? (part_no || '').trim() : '', qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0, section: section || 'kabin', final_total: hasFinal({ final_total }) ? Math.round(Number(final_total)) : null }))
       const { error } = await supabase.rpc('save_estimate_items', { p_estimate_id: estId, p_items: payload })
       if (error) throw error
       toast('Estimasi disimpan')
@@ -328,7 +328,7 @@ export default function EstimateEditor() {
               <button className="btn btn-sm" onClick={() => applyBulk(type)}>Terapkan</button>
             </div>
           ))}
-          <div className="muted small">Diskon dipasang ke semua baris dan baris baru. Disc % tiap baris tetap bisa diubah atau dikosongkan. Untuk harga hasil nego, ketik langsung di kolom Jumlah (atau Total), Disc % dihitung otomatis.</div>
+          <div className="muted small">Diskon dipasang ke semua baris dan baris baru. Disc % tiap baris tetap bisa diubah atau dikosongkan. Untuk harga hasil nego, ketik langsung jumlah akhirnya di kolom Jumlah. Harga dan Disc % tidak ikut berubah.</div>
         </div>
       )}
 
@@ -381,9 +381,10 @@ export default function EstimateEditor() {
                   </label>
                   {editable ? (
                     <label className="item-num item-total"><span className="m-label">Jumlah</span>
-                      <NumberInput value={lineTotal(it)} onChange={(x) => setItem(idx, patchForTotal(it, x))} step={1000} aria-label={`Jumlah (harga akhir) baris ${idx + 1}`} title="Ketik harga akhir hasil nego. Disc % dihitung otomatis." />
+                      <NumberInput value={lineTotal(it)} onChange={(x) => setItem(idx, { final_total: x === '' || x === null ? null : x })} step={1} aria-label={`Jumlah (harga akhir) baris ${idx + 1}`} title="Ketik jumlah akhir hasil nego. Harga dan Disc % tidak berubah." />
+                      {hasFinal(it) && <span className="item-final small">Jumlah nego · <button type="button" className="btn-link" onClick={() => setItem(idx, { final_total: null })} title={`Kembali ke hitungan harga x qty - diskon (${rupiah(lineTotal({ ...it, final_total: null }))})`}>hitung ulang</button></span>}
                     </label>
-                  ) : <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>}
+                  ) : <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong>{hasFinal(it) && <span className="item-final small">Jumlah nego</span>}</div>}
                 </>}
                 <div className="item-act">
                   {editable && <>
