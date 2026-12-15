@@ -271,6 +271,21 @@ export function lineTotal(it) {
   return Math.round(Number(it.qty || 0) * Number(it.unit_price || 0) * (1 - Number(it.discount_percent || 0) / 100))
 }
 
+// Harga akhir hasil nego: cari Disc % (sampai 6 angka di belakang koma) supaya Jumlah baris
+// persis sama dengan angka yang diketik. Harga tetap; kalau harga akhir di atas harga x qty
+// (atau harga masih 0), harganya yang dinaikkan dan diskon dinolkan.
+export function patchForTotal(it, target) {
+  const qty = Number(it.qty || 0) || 1
+  const total = Math.max(0, Math.round(Number(target) || 0))
+  const base = qty * Number(it.unit_price || 0)
+  if (base <= 0 || total >= base) return { unit_price: Math.round((total / qty) * 100) / 100, discount_percent: 0 }
+  // Disc % dalam satuan sepersejuta persen (bilangan bulat) supaya tidak ada sisa pecahan
+  let k = Math.round(((base - total) / base) * 1e8)
+  const at = (k) => lineTotal({ ...it, qty, discount_percent: k / 1e6 })
+  for (let step = 0; step < 50 && at(k) !== total; step++) k += at(k) > total ? 1 : -1
+  return { discount_percent: Math.min(100, Math.max(0, k / 1e6)) }
+}
+
 // Pembagian baris estimasi seperti format cetak: I part kabin, II part boks, III jasa kabin, IV jasa boks.
 export const ESTIMATE_GROUPS = [
   { key: 'sparepart-kabin', type: 'sparepart', section: 'kabin', title: 'PENGGANTIAN PART KABIN' },

@@ -9,7 +9,7 @@ import { VEHICLE_SELECT, finishedVehicleIds } from '../lib/queries'
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { PageHead, Field, Loading, ErrorBox, NumberInput, StatusBadge, useToast, findMissing, missingMessage, confirmDialog } from '../components/ui'
 import VehiclePicker from '../components/VehiclePicker'
-import { PartPickerModal, ServicePickerModal, CatalogAddModal, lineTotal, estimateGroups, partKey, partNo, partHistoryForVehicle, historyText } from '../components/ItemPickers'
+import { PartPickerModal, ServicePickerModal, CatalogAddModal, lineTotal, patchForTotal, estimateGroups, partKey, partNo, partHistoryForVehicle, historyText } from '../components/ItemPickers'
 import EstimatePreview, { fetchEstimate, fetchSigners, downloadEstimateXlsx } from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
 
@@ -328,7 +328,7 @@ export default function EstimateEditor() {
               <button className="btn btn-sm" onClick={() => applyBulk(type)}>Terapkan</button>
             </div>
           ))}
-          <div className="muted small">Diskon dipasang ke semua baris dan baris baru. Disc % tiap baris tetap bisa diubah atau dikosongkan.</div>
+          <div className="muted small">Diskon dipasang ke semua baris dan baris baru. Disc % tiap baris tetap bisa diubah atau dikosongkan. Untuk harga hasil nego, ketik langsung di kolom Jumlah (atau Total), Disc % dihitung otomatis.</div>
         </div>
       )}
 
@@ -377,9 +377,13 @@ export default function EstimateEditor() {
                     {editable ? <NumberInput value={it.unit_price} onChange={(x) => setItem(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
                   </label>
                   <label className="item-num"><span className="m-label">Disc %</span>
-                    {editable ? <NumberInput value={it.discount_percent} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} /> : <span>{num(it.discount_percent)}</span>}
+                    {editable ? <NumberInput value={round2(it.discount_percent)} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} aria-label={`Disc % baris ${idx + 1}`} /> : <span>{num(it.discount_percent)}</span>}
                   </label>
-                  <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>
+                  {editable ? (
+                    <label className="item-num item-total"><span className="m-label">Jumlah</span>
+                      <NumberInput value={lineTotal(it)} onChange={(x) => setItem(idx, patchForTotal(it, x))} step={1000} aria-label={`Jumlah (harga akhir) baris ${idx + 1}`} title="Ketik harga akhir hasil nego. Disc % dihitung otomatis." />
+                    </label>
+                  ) : <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>}
                 </>}
                 <div className="item-act">
                   {editable && <>
@@ -401,7 +405,9 @@ export default function EstimateEditor() {
           <div><span>Diskon total (Rp)</span>
             {editable ? <NumberInput value={est.discount_total} onChange={(x) => setHead({ discount_total: x || 0 })} step={1000} className="r" /> : <span>{rupiah(est.discount_total)}</span>}
           </div>
-          <div className="grand"><span>Total</span><span>{rupiah(total)}</span></div>
+          <div className="grand"><span>Total</span>
+            {editable ? <NumberInput value={total} onChange={(x) => setHead({ discount_total: Math.max(0, subtotal - (x || 0)) })} max={subtotal} step={1000} className="r" aria-label="Total akhir" title="Ketik total akhir hasil nego. Diskon total dihitung otomatis." /> : <span>{rupiah(total)}</span>}
+          </div>
           <div className="muted small">Harga belum termasuk PPN.</div>
         </div>}
       </div>
@@ -462,6 +468,7 @@ export default function EstimateEditor() {
   )
 }
 
+const round2 = (n) => Math.round(Number(n || 0) * 100) / 100
 const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI']
 const groupKey = (it) => `${it.item_type}-${it.section || 'kabin'}`
 // Urutkan baris per kelompok cetak; urutan di dalam kelompok tetap
