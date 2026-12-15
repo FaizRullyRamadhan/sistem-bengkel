@@ -37,7 +37,8 @@ const RULES = {
   payPurchases:   [P, FI],
   viewPurchasePayments: [P, KB, FI],
   invoiceSettings: [P, KB, FI],      // menu Pengaturan Invoice
-  editLetterhead: [P, KB],           // kop, nomor & syarat, kolom tambahan invoice
+  editLetterhead: [P, KB],           // nomor & syarat, kolom tambahan invoice
+  editKop:        [DEV],             // tambah / ubah kop surat & logo (hanya Developer)
   bankAccounts:   [P, KB, FI],       // rekening bank & penandatangan
   viewInvoices:   [P, KB, AD, FI],
   editInvoices:   [P, KB, FI],
