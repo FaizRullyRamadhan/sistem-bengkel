@@ -1,6 +1,6 @@
 /* Sistem Bengkel — tampilan aplikasi.
    Arah: alat kerja bengkel yang tenang dan teliti. Permukaan netral grafit,
-   satu aksen amber dari logo kunci pas, pelat nomor hitam sebagai ciri khas.
+   satu aksen amber, pelat nomor hitam sebagai ciri khas.
    Dokumen cetak ada di print.css. */
 :root {
   /* Netral grafit */
@@ -16,7 +16,7 @@
   --line-2: #d4d4d0;
   --hair: rgba(24, 24, 27, .08);
 
-  /* Aksen dari logo (kunci pas amber) */
+  /* Aksen amber */
   --accent: #f2a93b;
   --accent-ink: #9a5b00;
   --accent-soft: #fdf3e2;
