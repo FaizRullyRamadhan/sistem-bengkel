@@ -19,7 +19,7 @@ export default function InvoiceSettings() {
         <button className={tab === 'sign' ? 'on' : ''} onClick={() => setTab('sign')}>Penandatangan</button>
         <button className={tab === 'fields' ? 'on' : ''} onClick={() => setTab('fields')}>Kolom tambahan</button>
       </div>
-      {tab === 'kop' && <Letterheads canEdit={owner} />}
+      {tab === 'kop' && <Letterheads canEdit={can(role, 'editKop')} />}
       {tab === 'nomor' && <InvoiceTerms canEdit={owner} />}
       {tab === 'bank' && <BankAccounts />}
       {tab === 'sign' && <Signers />}
@@ -65,7 +65,7 @@ function Letterheads({ canEdit }) {
         <p className="muted small">Setiap kop punya kode & urutan nomor invoice sendiri. Kop utama otomatis terpilih di estimasi & invoice baru. Kop lain bisa dipilih per dokumen, dan bisa diganti lagi saat cetak.</p>
         {canEdit && <button className="btn btn-primary" onClick={() => setEditing(EMPTY_KOP)}>+ Kop surat</button>}
       </div>
-      {!canEdit && <p className="muted small">Hanya Pemilik atau Kepala Bengkel yang bisa mengubah kop surat.</p>}
+      {!canEdit && <p className="muted small">Kop surat hanya bisa diubah oleh Developer. Anda tetap bisa memilih kop saat membuat atau mencetak estimasi dan invoice.</p>}
       <ErrorBox error={error} />
       {!rows.length ? <Empty>Belum ada kop surat.</Empty> : (
         <div className="list">
