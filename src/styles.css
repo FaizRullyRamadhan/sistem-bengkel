@@ -622,3 +622,33 @@ a.stat { text-decoration: none !important; }
 .stage-steps .step.current { background: var(--info); border-color: var(--info); }
 .stage-sub { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .stage-sub h4 { margin: 0 0 8px; font-size: .8125rem; font-weight: 600; }
+
+/* ---------- Kartu papan: satu kartu per kendaraan ---------- */
+.wo-card.vc { padding: 9px 11px 9px 14px; margin-bottom: 6px; }
+.vc-head { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.vc-meta { font-size: .78125rem; color: var(--ink-2); line-height: 1.4; min-width: 0; }
+.vc-meta b { font-weight: 500; color: var(--ink); }
+.vc-n { margin-left: auto; font: 500 .6875rem/1 var(--mono); color: var(--muted); }
+.vc-extra { display: inline-block; margin-top: 6px; font-size: .6875rem; font-weight: 600; color: var(--wait); background: var(--wait-bg); padding: 1px 6px; border-radius: 4px; }
+.vc-single { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.wo-card.vc .wo-complaint { margin-top: 4px; }
+.wo-card.vc .stage-meter { margin-top: 6px; }
+.dot { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; white-space: nowrap; }
+.dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.dot-spk { color: var(--spk); }
+.dot-nospk { color: var(--nospk); }
+/* Banyak WO: strip SPK pindah ke tiap baris */
+.wo-card.vc-multi { padding: 0; }
+.wo-card.vc-multi::before { display: none; }
+.vc-multi .vc-head { padding: 9px 11px 7px 14px; }
+.vc-row { display: block; position: relative; padding: 7px 11px 7px 14px; border-top: 1px solid var(--line); color: inherit; text-decoration: none !important; transition: background-color .15s var(--ease); }
+.vc-row:hover { background: var(--surface-2); }
+.vc-row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--line-2); }
+.vc-row.is-spk::before { background: var(--spk); }
+.vc-row.no-spk::before { background: var(--nospk); }
+.vc-row-main { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.vc-lbl { font-weight: 500; }
+.vc-lbl.is-extra { color: var(--wait); }
+.vc-no { font-family: var(--mono); font-size: .71875rem; color: var(--muted); }
+.vc-rt { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.vc-row .stage-meter { margin-top: 6px; }
