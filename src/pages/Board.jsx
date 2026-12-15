@@ -5,7 +5,7 @@ import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, WO_ACTIVE, WO_STAGE, WO_STAGES } from '../lib/roles'
 import { hariSejak } from '../lib/format'
 import { WO_SELECT, SPK_WARN_DAYS } from '../lib/wo'
-import { PageHead, Loading, SpkBadge } from '../components/ui'
+import { PageHead, Loading } from '../components/ui'
 import { countLowStock } from './Stock'
 import { StageMeter } from '../components/Stage'
 
@@ -117,7 +117,7 @@ export default function Board() {
                   })}
                 </div>
               )}
-              {col.map((w) => <WoCard key={w.id} w={w} />)}
+              {groupByVehicle(col).map((g) => <VehicleCard key={g[0].id} list={g} all={rows} />)}
               {!col.length && <div className="board-empty">Kosong</div>}
             </section>
           )
@@ -131,22 +131,75 @@ export default function Board() {
   )
 }
 
-function WoCard({ w }) {
+// WO dalam satu kolom dikelompokkan per kendaraan: WO utama dulu, lalu tambahan
+// sesuai urutan masuk. Kolom sudah urut entered_at, jadi kelompok ikut urutan WO pertamanya.
+function groupByVehicle(col) {
+  const map = new Map()
+  for (const w of col) {
+    const key = w.vehicle_id || w.id
+    if (!map.has(key)) map.set(key, [])
+    map.get(key).push(w)
+  }
+  return [...map.values()].map((g) => [...g].sort((a, b) => (a.is_additional - b.is_additional) || (a.entered_at < b.entered_at ? -1 : 1)))
+}
+
+function SpkDot({ hasSpk }) {
+  return <span className={'dot ' + (hasSpk ? 'dot-spk' : 'dot-nospk')}>{hasSpk ? 'Sudah SPK' : 'Belum SPK'}</span>
+}
+
+function Days({ w, short }) {
   const days = hariSejak(w.entered_at)
+  return <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'}>{days === 0 ? (short ? 'Hari ini' : 'Masuk hari ini') : `${days} hari`}</span>
+}
+
+function VehicleHead({ w, n }) {
+  const veh = [w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' · ')
+  const who = w.insurer?.name || w.customer?.name
   return (
-    <Link to={`/work-order/${w.id}`} className={'wo-card ' + (w.has_spk ? 'is-spk' : 'no-spk') + (w.is_additional ? ' is-extra' : '')}>
-      <div className="wo-card-top">
-        <strong className="plate">{w.vehicle?.plate_number}</strong>
-        <SpkBadge hasSpk={w.has_spk} />
-      </div>
-      {w.is_additional && <div className="extra-mark">Pengerjaan tambahan</div>}
-      <div className="wo-veh">{[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' · ')}</div>
-      <div className="small muted">{w.insurer?.name || w.customer?.name}</div>
-      {w.complaint && <div className="small wo-complaint">{w.complaint}</div>}
-      <StageMeter w={w} />
-      <div className="wo-card-foot small">
-        <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'}>{days === 0 ? 'Masuk hari ini' : `${days} hari`}</span>
-      </div>
-    </Link>
+    <div className="vc-head">
+      <strong className="plate">{w.vehicle?.plate_number}</strong>
+      <span className="vc-meta">{veh && <b>{veh}</b>}{veh && who && ' · '}{who}</span>
+      {n > 1 && <span className="vc-n">{n} WO</span>}
+    </div>
+  )
+}
+
+// Label baris WO: Utama / Tambahan N / Tambahan dari WO lain (induk di kolom lain)
+function extraLabel(w, list, all) {
+  if (!w.is_additional) return 'Utama'
+  const inGroup = list.some((x) => x.id === w.parent_work_order_id)
+  if (inGroup) return 'Tambahan ' + (list.filter((x) => x.is_additional).indexOf(w) + 1)
+  const parent = all.find((x) => x.id === w.parent_work_order_id)
+  return parent ? `Tambahan dari ${parent.number}` : 'Tambahan'
+}
+
+function VehicleCard({ list, all }) {
+  const first = list[0]
+  if (list.length === 1) {
+    const w = first
+    return (
+      <Link to={`/work-order/${w.id}`} className={'wo-card vc ' + (w.has_spk ? 'is-spk' : 'no-spk')}>
+        <VehicleHead w={w} n={1} />
+        {w.is_additional && <div className="vc-extra">{extraLabel(w, list, all)}</div>}
+        {w.complaint && <div className="small wo-complaint">{w.complaint}</div>}
+        <StageMeter w={w} />
+        <div className="vc-single small"><SpkDot hasSpk={w.has_spk} /><Days w={w} /></div>
+      </Link>
+    )
+  }
+  return (
+    <div className="wo-card vc vc-multi">
+      <VehicleHead w={first} n={list.length} />
+      {list.map((w) => (
+        <Link key={w.id} to={`/work-order/${w.id}`} className={'vc-row ' + (w.has_spk ? 'is-spk' : 'no-spk')}>
+          <div className="vc-row-main small">
+            <span className={'vc-lbl' + (w.is_additional ? ' is-extra' : '')}>{extraLabel(w, list, all)}</span>
+            <span className="vc-no">{w.number}</span>
+            <span className="vc-rt"><SpkDot hasSpk={w.has_spk} /><Days w={w} short /></span>
+          </div>
+          <StageMeter w={w} />
+        </Link>
+      ))}
+    </div>
   )
 }
