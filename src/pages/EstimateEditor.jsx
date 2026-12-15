@@ -75,7 +75,7 @@ export default function EstimateEditor() {
     if (error) return setError(errMsg(error))
     const its = (data.estimate_items || []).sort((a, b) => a.sort_order - b.sort_order).map((i) => ({ ...i, qty: Number(i.qty), unit_price: Number(i.unit_price), discount_percent: Number(i.discount_percent), section: i.section || 'kabin', _code: i.part?.code, part_no: partNo(i) }))
     setEst({ ...data, km: data.km ?? '', ...insuranceFrom(data), complaint: data.complaint || '', notes: data.notes || '', discount_total: Number(data.discount_total) })
-    setItems(its)
+    setItems(inGroupOrder(its))
     setBulkDisc({ sparepart: commonDiscount(its, 'sparepart'), jasa: commonDiscount(its, 'jasa') })
     setDirty(false)
     const { data: vs } = await supabase.from('estimates').select('id, revision, status, total, created_at').eq('number', data.number).eq('branch_id', data.branch_id).order('revision')
@@ -106,6 +106,10 @@ export default function EstimateEditor() {
   // Indeks baris sparepart yang sama dengan baris sebelumnya (dobel di estimasi ini)
   const dupRows = new Set()
   items.forEach((it, i) => { const k = partKey(it); if (k && items.findIndex((x) => partKey(x) === k) < i) dupRows.add(i) })
+  // Kelompok seperti cetak estimasi (I Part kabin, II Part boks, III Jasa kabin, IV Jasa boks), indeks asli tetap dibawa
+  const groups = estimateGroups(items.map((it, idx) => ({ ...it, _idx: idx }))).filter((g) => g.items.length)
+    .map((g, n) => ({ ...g, no: ROMAN[n] }))
+  const rowNo = new Map(groups.flatMap((g) => g.items.map((it, n) => [it._idx, `${g.no}.${n + 1}`])))
   // Pasang diskon yang sama ke semua baris part / jasa. Tiap baris tetap bisa diubah atau dinolkan sendiri.
   const applyBulk = (type) => {
     const d = Math.min(100, Number(bulkDisc[type]) || 0)
@@ -137,9 +141,15 @@ export default function EstimateEditor() {
     }
     await save()
   }
+  // Ganti kategori: baris pindah ke kelompok barunya, di urutan paling bawah
+  const changeSection = (idx, section) => {
+    setItems([...items.filter((_, i) => i !== idx), { ...items[idx], section }]); setDirty(true)
+  }
   const removeItem = (idx) => { setItems(items.filter((_, i) => i !== idx)); setDirty(true) }
+  // Naik / turun hanya di dalam kelompoknya (mis. Part Boks), karena tampilan dikelompokkan seperti cetak
   const move = (idx, d) => {
-    const j = idx + d
+    let j = idx + d
+    while (j >= 0 && j < items.length && groupKey(items[j]) !== groupKey(items[idx])) j += d
     if (j < 0 || j >= items.length) return
     const arr = [...items]; [arr[idx], arr[j]] = [arr[j], arr[idx]]; setItems(arr); setDirty(true)
   }
@@ -167,7 +177,7 @@ export default function EstimateEditor() {
         const { error } = await supabase.from('estimates').update(head).eq('id', estId)
         if (error) throw error
       }
-      const payload = items.map(({ item_type, part_id, batch_id, service_id, description, part_no, qty, unit, unit_price, discount_percent, section }) =>
+      const payload = inGroupOrder(items).map(({ item_type, part_id, batch_id, service_id, description, part_no, qty, unit, unit_price, discount_percent, section }) =>
         ({ item_type, part_id, batch_id, service_id, description, part_no: item_type === 'sparepart' ? (part_no || '').trim() : '', qty: qty || 1, unit, unit_price: unit_price || 0, discount_percent: discount_percent || 0, section: section || 'kabin' }))
       const { error } = await supabase.rpc('save_estimate_items', { p_estimate_id: estId, p_items: payload })
       if (error) throw error
@@ -327,59 +337,65 @@ export default function EstimateEditor() {
           <span>Keterangan</span><span>No. Part</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
         </div>
         {!items.length && <div className="empty">Belum ada baris. {editable && 'Tambah sparepart atau jasa.'}</div>}
-        {items.map((it, idx) => (
-          <div key={idx} className={'item-row item-' + it.item_type}>
-            <div className="item-desc">
-              <span className={'tag tag-' + it.item_type}>{it.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span>
-              {editable ? (
-                <select className="item-section" value={it.section || 'kabin'} onChange={(e) => setItem(idx, { section: e.target.value })} aria-label={`Kategori baris ${idx + 1}`}>
-                  {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-                </select>
-              ) : <span className={'tag tag-sec-' + (it.section || 'kabin')}>{sectionLabel(it.section)}</span>}
-              {editable ? (
-                <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} placeholder="Keterangan" aria-label={`Keterangan baris ${idx + 1}`} required />
-              ) : <span>{it.description}</span>}
-              {(() => {
-                const manual = it.item_type === 'sparepart' ? !it.part_id : !it.service_id
-                // Simpan ke katalog tetap bisa walau estimasi sudah terkunci (sudah masuk work order / versi lama):
-                // yang disimpan hanya katalognya, isi estimasi tidak berubah.
-                const canCat = Boolean(est.id || editable) && can(role, it.item_type === 'sparepart' ? 'editParts' : 'editServices')
-                const notes = []
-                if (manual) notes.push(<span key="m">Di luar katalog{canCat && (catalogDone.has(idx) ? <> · <span>sudah disimpan ke katalog</span></> : <> · <button type="button" className="btn-link" onClick={() => setCatalogRow(idx)}>Simpan ke katalog</button></>)}</span>)
-                if (dupRows.has(idx)) notes.push(<span key="d" className="warn-text">Dobel, sudah ada di baris {items.findIndex((x) => partKey(x) === partKey(it)) + 1}</span>)
-                if (partHistory?.get(partKey(it))) notes.push(<span key="h" className="warn-text">{historyText(partHistory.get(partKey(it)))}</span>)
-                return notes.length > 0 && <div className="muted small item-sub">{notes.flatMap((n, k) => (k ? [' · ', n] : [n]))}</div>
-              })()}
-            </div>
-            <label className="item-pn"><span className="m-label">No. Part</span>
-              {it.item_type !== 'sparepart' ? <span className="muted">–</span>
-                : editable ? <input value={it.part_no || ''} onChange={(e) => setItem(idx, { part_no: e.target.value.toUpperCase() })} placeholder="No. part" aria-label={`Nomor part baris ${idx + 1}`} />
-                : <span>{it.part_no || <span className="muted">–</span>}</span>}
-            </label>
-            <label className="item-num"><span className="m-label">Qty</span>
-              {editable ? <NumberInput value={it.qty} onChange={(x) => setItem(idx, { qty: x })} /> : <span>{num(it.qty)} {it.unit}</span>}
-            </label>
-            {seePrice && <>
-              <label className="item-num"><span className="m-label">Harga</span>
-                {editable ? <NumberInput value={it.unit_price} onChange={(x) => setItem(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
-              </label>
-              <label className="item-num"><span className="m-label">Disc %</span>
-                {editable ? <NumberInput value={it.discount_percent} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} /> : <span>{num(it.discount_percent)}</span>}
-              </label>
-              <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>
-            </>}
-            <div className="item-act">
-              {editable && <>
-                <button className="btn-icon" onClick={() => move(idx, -1)} aria-label="Naik"><ArrowUp size={16} strokeWidth={1.75} /></button>
-                <button className="btn-icon" onClick={() => move(idx, 1)} aria-label="Turun"><ArrowDown size={16} strokeWidth={1.75} /></button>
-                <button className="btn-icon danger" onClick={() => removeItem(idx)} aria-label="Hapus"><X size={16} strokeWidth={1.75} /></button>
-              </>}
-            </div>
+        {groups.map((g) => (
+          <div key={g.key} className="item-group">
+            <div className="item-group-head"><span>{g.no}. {g.title}</span><span className="muted small">{g.items.length} baris</span></div>
+            {g.items.map(({ _idx: idx }, n) => { const it = items[idx]; return (
+              <div key={idx} className={'item-row item-' + it.item_type}>
+                <div className="item-desc">
+                  <span className={'tag tag-' + it.item_type}>{it.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span>
+                  {editable ? (
+                    <select className="item-section" value={it.section || 'kabin'} onChange={(e) => changeSection(idx, e.target.value)} aria-label={`Kategori baris ${idx + 1}`}>
+                      {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                    </select>
+                  ) : <span className={'tag tag-sec-' + (it.section || 'kabin')}>{sectionLabel(it.section)}</span>}
+                  {editable ? (
+                    <input value={it.description} onChange={(e) => setItem(idx, { description: e.target.value })} placeholder="Keterangan" aria-label={`Keterangan baris ${idx + 1}`} required />
+                  ) : <span>{it.description}</span>}
+                  {(() => {
+                    const manual = it.item_type === 'sparepart' ? !it.part_id : !it.service_id
+                    // Simpan ke katalog tetap bisa walau estimasi sudah terkunci (sudah masuk work order / versi lama):
+                    // yang disimpan hanya katalognya, isi estimasi tidak berubah.
+                    const canCat = Boolean(est.id || editable) && can(role, it.item_type === 'sparepart' ? 'editParts' : 'editServices')
+                    const notes = []
+                    if (manual) notes.push(<span key="m">Di luar katalog{canCat && (catalogDone.has(idx) ? <> · <span>sudah disimpan ke katalog</span></> : <> · <button type="button" className="btn-link" onClick={() => setCatalogRow(idx)}>Simpan ke katalog</button></>)}</span>)
+                    if (dupRows.has(idx)) notes.push(<span key="d" className="warn-text">Dobel, sudah ada di baris {rowNo.get(items.findIndex((x) => partKey(x) === partKey(it)))}</span>)
+                    if (partHistory?.get(partKey(it))) notes.push(<span key="h" className="warn-text">{historyText(partHistory.get(partKey(it)))}</span>)
+                    return notes.length > 0 && <div className="muted small item-sub">{notes.flatMap((n, k) => (k ? [' · ', n] : [n]))}</div>
+                  })()}
+                </div>
+                <label className="item-pn"><span className="m-label">No. Part</span>
+                  {it.item_type !== 'sparepart' ? <span className="muted">–</span>
+                    : editable ? <input value={it.part_no || ''} onChange={(e) => setItem(idx, { part_no: e.target.value.toUpperCase() })} placeholder="No. part" aria-label={`Nomor part baris ${idx + 1}`} />
+                    : <span>{it.part_no || <span className="muted">–</span>}</span>}
+                </label>
+                <label className="item-num"><span className="m-label">Qty</span>
+                  {editable ? <NumberInput value={it.qty} onChange={(x) => setItem(idx, { qty: x })} /> : <span>{num(it.qty)} {it.unit}</span>}
+                </label>
+                {seePrice && <>
+                  <label className="item-num"><span className="m-label">Harga</span>
+                    {editable ? <NumberInput value={it.unit_price} onChange={(x) => setItem(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
+                  </label>
+                  <label className="item-num"><span className="m-label">Disc %</span>
+                    {editable ? <NumberInput value={it.discount_percent} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} /> : <span>{num(it.discount_percent)}</span>}
+                  </label>
+                  <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong></div>
+                </>}
+                <div className="item-act">
+                  {editable && <>
+                    <button className="btn-icon" onClick={() => move(idx, -1)} disabled={n === 0} aria-label="Naik"><ArrowUp size={16} strokeWidth={1.75} /></button>
+                    <button className="btn-icon" onClick={() => move(idx, 1)} disabled={n === g.items.length - 1} aria-label="Turun"><ArrowDown size={16} strokeWidth={1.75} /></button>
+                    <button className="btn-icon danger" onClick={() => removeItem(idx)} aria-label="Hapus"><X size={16} strokeWidth={1.75} /></button>
+                  </>}
+                </div>
+              </div>
+            )})}
+            {seePrice && <div className="item-group-sub"><span>Subtotal {g.no}</span><strong>{rupiah(g.items.reduce((t, i) => t + lineTotal(i), 0))}</strong></div>}
           </div>
         ))}
         {seePrice && <div className="totals">
-          {estimateGroups(items).filter((g) => g.items.length).map((g) => (
-            <div key={g.key} className="muted"><span>{g.title.charAt(0) + g.title.slice(1).toLowerCase()}</span><span>{rupiah(g.items.reduce((t, i) => t + lineTotal(i), 0))}</span></div>
+          {groups.map((g) => (
+            <div key={g.key} className="muted"><span>{g.no}. {g.title.charAt(0) + g.title.slice(1).toLowerCase()}</span><span>{rupiah(g.items.reduce((t, i) => t + lineTotal(i), 0))}</span></div>
           ))}
           <div><span>Subtotal</span><span>{rupiah(subtotal)}</span></div>
           <div><span>Diskon total (Rp)</span>
@@ -445,6 +461,11 @@ export default function EstimateEditor() {
     </div>
   )
 }
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI']
+const groupKey = (it) => `${it.item_type}-${it.section || 'kabin'}`
+// Urutkan baris per kelompok cetak; urutan di dalam kelompok tetap
+const inGroupOrder = (arr) => estimateGroups(arr).flatMap((g) => g.items)
 
 // Diskon yang sama di semua baris satu jenis (untuk mengisi ulang kolom diskon semua part / jasa)
 function commonDiscount(items, type) {
