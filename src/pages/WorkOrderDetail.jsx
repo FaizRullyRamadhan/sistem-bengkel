@@ -109,16 +109,7 @@ export default function WorkOrderDetail() {
     window.open(data.signedUrl, '_blank', 'noopener')
   }
 
-  // Pemilik / Kepala Bengkel / Finance menandai sparepart yang tidak jadi diganti / jasa yang tidak jadi dikerjakan (tidak masuk omzet)
-  const markParts = can(role, 'viewReports') && w.status !== 'batal'
-  async function setReplaced(i, replaced) {
-    setError('')
-    const { error } = await supabase.rpc('set_wo_item_replaced', { p_item: i.id, p_replaced: replaced })
-    if (error) return setError(errMsg(error))
-    const [yes, no] = i.item_type === 'jasa' ? ['dikerjakan', 'tidak dikerjakan'] : ['diganti', 'tidak diganti']
-    toast(replaced ? `${i.description}: ${yes}, masuk omzet` : `${i.description}: ${no}, tidak masuk omzet`)
-    load()
-  }
+  const seeCostNote = can(role, 'viewReports') && w.status !== 'batal'
 
   const subtotalAll = items.reduce((s, i) => s + Number(i.line_total), 0)
   const total = Math.max(subtotalAll - Number(w.discount_total || 0), 0)
@@ -259,7 +250,7 @@ export default function WorkOrderDetail() {
           </div>
         </div>
         <p className="small muted">Harga jual di estimasi dipakai untuk tagihan (invoice) dan omzet. Modalnya dari harga beli <b>Barang dari gudang</b> di bawah.
-          {markParts && <> Sparepart yang tidak jadi diganti atau jasa yang tidak jadi dikerjakan, tandai <b>Tidak diganti</b> / <b>Tidak dikerjakan</b> supaya tidak masuk omzet (tagihan tidak berubah). Biaya jasa (modal) diisi di <b>Biaya jasa</b> di bawah.</>}</p>
+          {seeCostNote && <> Sparepart atau jasa yang batal dihapus lewat <b>revisi estimasi</b>, supaya tagihan dan omzet ikut berubah. Biaya jasa (modal) diisi di <b>Biaya jasa</b> di bawah.</>}</p>
         {!groups.length ? <p className="muted">Belum ada estimasi untuk work order ini.</p> : groups.map((g) => (
           <div key={g.key} className="wo-group">
             <div className="wo-group-head">
@@ -274,23 +265,19 @@ export default function WorkOrderDetail() {
             {g.items.length > 0 && (
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Keterangan</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></>}{markParts && <th className="r">Omzet</th>}</tr></thead>
+                  <thead><tr><th>Keterangan</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga</th><th className="r">Disc</th><th className="r">Jumlah</th></>}</tr></thead>
                   <tbody>
                     {g.items.map((i) => (
-                      <tr key={i.id} className={i.not_replaced ? 'inactive' : ''}>
-                        <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}
-                          {i.not_replaced && <> <span className="badge badge-st-batal">{i.item_type === 'jasa' ? 'Tidak dikerjakan' : 'Tidak diganti'}</span></>}</td>
+                      <tr key={i.id}>
+                        <td><span className={'tag tag-' + i.item_type}>{i.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span> {i.description}</td>
                         <td className="r">{num(i.qty)} {i.unit || ''}</td>
                         {seePrice && <>
                           <td className="r">{rupiah(i.unit_price)}</td>
                           <td className="r">{Number(i.discount_percent) ? num(i.discount_percent) + '%' : '–'}</td><td className="r">{rupiah(i.line_total)}</td>
                         </>}
-                        {markParts && <td className="r nowrap">{i.not_replaced
-                          ? <button className="btn btn-sm" onClick={() => setReplaced(i, true)}>{i.item_type === 'jasa' ? 'Dikerjakan' : 'Diganti'}</button>
-                          : <button className="btn btn-sm" onClick={() => setReplaced(i, false)}>{i.item_type === 'jasa' ? 'Tidak dikerjakan' : 'Tidak diganti'}</button>}</td>}
                       </tr>
                     ))}
-                    {seePrice && <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td>{markParts && <td />}</tr>}
+                    {seePrice && <tr className="sub"><td colSpan={4} className="r">Subtotal</td><td className="r"><b>{rupiah(g.items.reduce((s, i) => s + Number(i.line_total), 0))}</b></td></tr>}
                   </tbody>
                 </table>
               </div>
