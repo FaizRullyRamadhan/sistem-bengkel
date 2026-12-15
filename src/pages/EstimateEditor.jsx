@@ -64,8 +64,9 @@ export default function EstimateEditor() {
         Object.assign(head, insuranceFrom(v))
         if (v) Object.assign(head, await openWorkOrderFor(v.id))
       }
-      if (head.vehicle && (await finishedVehicleIds([head.vehicle.id])).has(head.vehicle.id)) {
-        setError(`Kendaraan ${head.vehicle.plate_number} sudah selesai dikerjakan (menunggu diambil), jadi tidak bisa dibuatkan estimasi baru. Estimasi baru bisa dibuat setelah kendaraan diambil.`)
+      // Pengerjaan tambahan dari work order asal tetap boleh walaupun kendaraannya sudah Selesai
+      if (head.vehicle && !(head.is_additional && head.parent_work_order_id) && (await finishedVehicleIds([head.vehicle.id])).has(head.vehicle.id)) {
+        setError(`Kendaraan ${head.vehicle.plate_number} sudah selesai dikerjakan (menunggu diambil), jadi tidak bisa dibuatkan estimasi baru. Jika masih ada pekerjaan, buka work order-nya lalu pilih "+ Pengerjaan tambahan".`)
         Object.assign(head, NO_LINK, { vehicle: null })
       }
       setEst(head); setItems([]); setVersions([]); setDirty(false); setBulkDisc({ sparepart: 0, jasa: 0 })

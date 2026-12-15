@@ -234,7 +234,7 @@ export default function WorkOrderDetail() {
               ))}
             </div>
           )}
-          {invoiced && <p className="small muted">Work order ini sudah masuk invoice terbit, jadi pekerjaannya terkunci. Batalkan invoice untuk mengubahnya.</p>}
+          {invoiced && <p className="small muted">Work order ini sudah masuk invoice terbit, jadi pekerjaannya terkunci. Pekerjaan yang masih kurang cukup dibuat lewat <b>+ Pengerjaan tambahan</b> dan ditagih di invoice baru, tanpa membatalkan invoice ini.</p>}
         </div>
       )}
 
@@ -242,11 +242,11 @@ export default function WorkOrderDetail() {
         <div className="section-head tight">
           <h3 className="section-title">Estimasi & pekerjaan</h3>
           <div className="row gap wrap">
-          {can(role, 'editEstimates') && !closed && w.status !== 'selesai' && (
-            ests.length
-              ? <Link className="btn btn-sm" to={`/estimasi/baru?parent=${w.is_additional && w.parent_work_order_id ? w.parent_work_order_id : w.id}`}>+ Pengerjaan tambahan (unit baru)</Link>
-              : <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>+ Buat estimasi</Link>
-          )}
+          {/* Pengerjaan tambahan tetap bisa setelah Selesai / Diambil / diinvoice: jadi unit work order baru, invoice lama tidak berubah */}
+          {can(role, 'editEstimates') && w.status !== 'batal' && ests.length > 0 &&
+            <Link className="btn btn-sm" to={`/estimasi/baru?parent=${w.is_additional && w.parent_work_order_id ? w.parent_work_order_id : w.id}`}>+ Pengerjaan tambahan (unit baru)</Link>}
+          {can(role, 'editEstimates') && !closed && w.status !== 'selesai' && !ests.length &&
+            <Link className="btn btn-sm" to={`/estimasi/baru?wo=${w.id}`}>+ Buat estimasi</Link>}
           </div>
         </div>
         <p className="small muted">Harga jual di estimasi dipakai untuk tagihan (invoice) dan omzet. Modalnya dari harga beli <b>Barang dari gudang</b> di bawah.
