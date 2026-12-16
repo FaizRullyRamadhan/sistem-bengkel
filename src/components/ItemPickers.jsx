@@ -49,10 +49,17 @@ export function historyText(list) {
 }
 
 // Daftar jenis mobil yang sudah dipakai di katalog sparepart (urut abjad).
-export async function vehicleMakes() {
-  const { data } = await supabase.from('parts').select('vehicle_make').not('vehicle_make', 'is', null)
+// section (opsional): hanya jenis mobil di kategori itu. Sparepart kabin memakai merek
+// (HINO 500, HINO DUTRO, ...), sparepart boks memakai ukuran truk (TRUK BESAR / TRUK KECIL).
+export async function vehicleMakes(section = null) {
+  let q = supabase.from('parts').select('vehicle_make').not('vehicle_make', 'is', null)
+  if (section) q = q.eq('section', section)
+  const { data } = await q
   return [...new Set((data || []).map((x) => x.vehicle_make))].sort()
 }
+
+// Pilihan jenis mobil terakhir di pemilih jasa, dipakai juga untuk sparepart boks.
+export const CLASS_KEY = 'jasa-jenis-mobil'
 
 // Daftar jenis mobil yang sudah dipakai di daftar jasa (mis. TRUK BESAR, MOBIL KECIL).
 export async function serviceClasses() {
@@ -73,7 +80,9 @@ export function matchMake(list, vehicle) {
 // Pilih sparepart dari katalog (khusus estimasi, tidak terhubung ke stok gudang).
 // section: kategori awal (kabin / boks). Katalog hanya menampilkan sparepart kategori itu.
 // vehicle: kendaraan di estimasi; jika "merek tipe" (mis. HINO 500) atau mereknya cocok dengan
-// jenis mobil di katalog, langsung jadi filter awal.
+// jenis mobil di katalog, langsung jadi filter awal sparepart kabin.
+// Sparepart boks difilter per ukuran truk (TRUK BESAR / TRUK KECIL); pilihannya sama dengan
+// pilihan jenis mobil di pemilih jasa, dan sparepart boks tanpa jenis mobil tetap tampil.
 // existing: baris estimasi saat ini. Sparepart yang sudah ada diberi tanda, dan saat dipilih lagi
 // pengguna memilih: tambah qty baris lama (onAddQty(index)) atau tetap buat baris baru.
 // history: hasil partHistoryForVehicle, untuk info "pernah dipasang di kendaraan ini".
@@ -89,14 +98,22 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
   const [section, setSection] = useState(initial)
   const [make, setMake] = useState('')
   const [makes, setMakes] = useState([])
+  const [cls, setCls] = useState(() => localStorage.getItem(CLASS_KEY) || '')
+  const [classes, setClasses] = useState([])
+  const isBoks = section === 'boks'
 
   useEffect(() => {
-    vehicleMakes().then((list) => {
+    vehicleMakes('kabin').then((list) => {
       setMakes(list)
       const hit = matchMake(list, vehicle)
       if (hit) setMake(hit)
     })
+    Promise.all([vehicleMakes('boks'), serviceClasses()])
+      .then(([a, b]) => setClasses([...new Set([...a, ...b])].sort()))
   }, [vehicle?.brand, vehicle?.model])
+  function pickClass(v) { setCls(v); localStorage.setItem(CLASS_KEY, v) }
+  const filter = isBoks ? cls : make
+  const options = isBoks ? classes : makes
 
   // Daftar sparepart hanya muncul setelah pengguna mengetik (tidak ada saran awal)
   useEffect(() => {
@@ -104,12 +121,13 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
     const h = setTimeout(async () => {
       let q = supabase.from('parts').select('*').eq('is_active', true).eq('section', section)
         .or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
-      if (make) q = q.eq('vehicle_make', make)
+      if (isBoks) { if (cls) q = q.or(`vehicle_make.eq.${JSON.stringify(cls)},vehicle_make.is.null`) }
+      else if (make) q = q.eq('vehicle_make', make)
       const { data } = await q.order('name').limit(40)
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
-  }, [term, section, make])
+  }, [term, section, make, cls])
 
   const findExisting = (it) => { const k = partKey(it); return k ? existing.findIndex((x) => partKey(x) === k) : -1 }
   const histOf = (it) => history?.get(partKey(it))
@@ -159,15 +177,16 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
       <SectionSwitch value={section} onChange={setSection} />
       <div className="filters">
         <input ref={inputRef} className="grow" autoFocus placeholder="Cari nama, kode, kategori, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
-        {makes.length > 0 && (
-          <select value={make} onChange={(e) => setMake(e.target.value)} aria-label="Jenis mobil">
+        {options.length > 0 && (
+          <select value={filter} onChange={(e) => (isBoks ? pickClass(e.target.value) : setMake(e.target.value))} aria-label="Jenis mobil">
             <option value="">Semua jenis mobil</option>
-            {makes.map((m) => <option key={m} value={m}>{m}</option>)}
+            {filter && !options.includes(filter) && <option value={filter}>{filter}</option>}
+            {options.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
         )}
       </div>
       <div className="list mt">
-        {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart {sectionLabel(section).toLowerCase()}{make ? ' ' + make : ''} yang cocok di katalog.</div>}
+        {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart {sectionLabel(section).toLowerCase()}{filter ? ' ' + filter : ''} yang cocok di katalog.</div>}
         {rows.map((p) => {
           const it = { item_type: 'sparepart', part_id: p.id }
           const inEst = findExisting(it) >= 0
@@ -185,7 +204,7 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
           )
         })}
         {canAddCatalog && (
-          <button className="list-row" onClick={() => setAdding({ name: term.trim(), section, vehicle_make: make })}>
+          <button className="list-row" onClick={() => setAdding({ name: term.trim(), section, vehicle_make: filter })}>
             <div className="grow"><strong>+ Tambah sparepart baru ke katalog</strong><div className="muted small">Tersimpan di katalog dan langsung masuk ke estimasi ini</div></div>
           </button>
         )}
@@ -207,10 +226,10 @@ export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, 
   const inputRef = useRef(null)
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
-  const [cls, setCls] = useState(() => localStorage.getItem('jasa-jenis-mobil') || '')
+  const [cls, setCls] = useState(() => localStorage.getItem(CLASS_KEY) || '')
   const [classes, setClasses] = useState([])
   useEffect(() => { serviceClasses().then(setClasses) }, [])
-  function pickClass(v) { setCls(v); localStorage.setItem('jasa-jenis-mobil', v) }
+  function pickClass(v) { setCls(v); localStorage.setItem(CLASS_KEY, v) }
   useEffect(() => {
     const h = setTimeout(async () => {
       let q = supabase.from('services').select('*').eq('is_active', true).eq('section', section).order('name').limit(50)
@@ -327,7 +346,7 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
       setMakes(list)
       // Jenis mobil belum diisi: pakai jenis mobil katalog yang cocok dengan kendaraan di estimasi
       const hit = matchMake(list, vehicle)
-      if (hit) setF((x) => (x.vehicle_make ? x : { ...x, vehicle_make: hit }))
+      if (hit) setF((x) => (x.vehicle_make || x.section === 'boks' ? x : { ...x, vehicle_make: hit }))
     })
   }, [isPart, vehicle])
   const up = (k) => (e) => setF({ ...f, [k]: e.target.value })
@@ -343,12 +362,14 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
       if (isPart) {
         // Bahan tanpa nomor part memakai satuan sebagai kode (lihat 023), mis. NPN / METER / PCS
         const code = (f.code.trim() || f.unit.trim() || 'NPN').toUpperCase()
-        const { data: same } = await supabase.from('parts').select('*').eq('section', f.section)
-          .ilike('code', exact(code)).ilike('name', exact(name)).limit(1)
+        const make = f.vehicle_make.trim().toUpperCase() || null
+        let pq = supabase.from('parts').select('*').eq('section', f.section).ilike('code', exact(code)).ilike('name', exact(name))
+        pq = make ? pq.eq('vehicle_make', make) : pq.is('vehicle_make', null)
+        const { data: same } = await pq.limit(1)
         if (same?.length) { row = same[0]; reused = true }
         else {
           const { data, error } = await supabase.from('parts').insert({
-            code, name, section: f.section, vehicle_make: f.vehicle_make.trim().toUpperCase() || null,
+            code, name, section: f.section, vehicle_make: make,
             category: f.category.trim() || null, unit: f.unit.trim() || 'pcs',
             ref_sell_price: f.price === '' || f.price === null ? null : Number(f.price), is_active: true,
           }).select('*').single()
@@ -356,11 +377,14 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
           row = data
         }
       } else {
-        const { data: same } = await supabase.from('services').select('*').eq('section', f.section).ilike('name', exact(name)).limit(1)
+        const vclass = normClass(f.vehicle_class)
+        let sq = supabase.from('services').select('*').eq('section', f.section).ilike('name', exact(name))
+        sq = vclass ? sq.eq('vehicle_class', vclass) : sq.is('vehicle_class', null)
+        const { data: same } = await sq.limit(1)
         if (same?.length) { row = same[0]; reused = true }
         else {
           const { data, error } = await supabase.from('services').insert({
-            name, section: f.section, vehicle_class: normClass(f.vehicle_class), category: f.category.trim() || null, standard_price: Number(f.price) || 0, is_active: true,
+            name, section: f.section, vehicle_class: vclass, category: f.category.trim() || null, standard_price: Number(f.price) || 0, is_active: true,
           }).select('*').single()
           if (error) throw error
           row = data
@@ -388,7 +412,7 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
           </Field>
           {isPart && (
             <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
-              <input list="catalog-add-makes" value={f.vehicle_make} onChange={up('vehicle_make')} placeholder="HINO 500, ISUZU ELF…" />
+              <input list="catalog-add-makes" value={f.vehicle_make} onChange={up('vehicle_make')} placeholder={f.section === 'boks' ? 'TRUK BESAR, TRUK KECIL' : 'HINO 500, HINO DUTRO…'} />
               <datalist id="catalog-add-makes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
             </Field>
           )}

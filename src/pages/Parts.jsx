@@ -130,7 +130,7 @@ function PartModal({ part, categories, makes, onClose, onSaved }) {
             </select>
           </Field>
           <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
-            <input list="part-makes" value={p.vehicle_make || ''} onChange={up('vehicle_make')} placeholder="HINO 500, ISUZU ELF…" />
+            <input list="part-makes" value={p.vehicle_make || ''} onChange={up('vehicle_make')} placeholder={p.section === 'boks' ? 'TRUK BESAR, TRUK KECIL' : 'HINO 500, HINO DUTRO…'} />
             <datalist id="part-makes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
           </Field>
           <Field label="Merek"><input value={p.brand || ''} onChange={up('brand')} /></Field>
