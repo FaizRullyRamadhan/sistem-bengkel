@@ -40,6 +40,7 @@ export default function VehicleDetail() {
         <dl className="dl">
           <dt>Pemilik</dt><dd>{v.customer ? <Link to={`/pelanggan/${v.customer.id}`}>{v.customer.name}</Link> : '–'} {v.customer?.phone && <span className="muted">· {v.customer.phone}</span>}</dd>
           <dt>Asuransi</dt><dd>{v.insurer ? <>{v.insurer.name}{v.insured_name && <span className="muted"> · tertanggung: {v.insured_name}</span>}</> : 'Tidak (bayar sendiri)'}</dd>
+          <dt>Ukuran truk</dt><dd>{v.truck_size || '–'}</dd>
           <dt>Warna</dt><dd>{v.color || '–'}</dd>
           <dt>No. Rangka</dt><dd>{v.chassis_number || '–'}</dd>
           <dt>No. Mesin</dt><dd>{v.engine_number || '–'}</dd>

@@ -54,6 +54,9 @@ export default function EstimateEditor() {
           // Work order yang sudah punya estimasi -> estimasi ini menjadi pengerjaan tambahan (unit baru)
           if (sp.get('parent') || await woHasEstimate(wo.id)) {
             Object.assign(head, { is_additional: true, parent_work_order_id: wo.id, parent_wo: { id: wo.id, number: wo.number }, work_order_id: null, complaint: '' })
+            // Kop surat ikut estimasi work order asal
+            const { data: kop } = await supabase.rpc('wo_letterhead', { p_wo: wo.id })
+            if (kop) head.letterhead_id = kop
           } else {
             Object.assign(head, { work_order_id: wo.id, work_order: { id: wo.id, number: wo.number } })
           }
@@ -85,6 +88,16 @@ export default function EstimateEditor() {
 
   useEffect(() => { load() }, [load])
 
+  // Work order estimasi ini sudah masuk invoice terbit: estimasi tidak bisa direvisi lagi
+  const [woInvoiced, setWoInvoiced] = useState(false)
+  const woId = est?.work_order_id
+  useEffect(() => {
+    let live = true
+    setWoInvoiced(false)
+    if (woId) supabase.rpc('wo_is_invoiced', { p_wo: woId }).then(({ data }) => live && setWoInvoiced(Boolean(data)))
+    return () => { live = false }
+  }, [woId])
+
   const vehicleId = est?.vehicle?.id
   const estNumber = est?.number
   useEffect(() => {
@@ -104,6 +117,10 @@ export default function EstimateEditor() {
   const seePrice = can(role, 'viewSellPrice') // Gudang melihat isi estimasi tanpa harga
   const setHead = (patch) => { setEst({ ...est, ...patch }); setDirty(true) }
   const setItem = (idx, patch) => { setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it))); setDirty(true) }
+  // Qty / harga / Disc % diubah di baris yang memakai jumlah nego: jumlah nego tidak berubah sendiri,
+  // tapi baris ditandai supaya pengguna memilih hitung ulang atau tetap memakai jumlah nego.
+  const setNum = (idx, patch) => setItem(idx, hasFinal(items[idx]) ? { ...patch, _negoAsk: true } : patch)
+  const negoAsk = items.filter((it) => it._negoAsk && hasFinal(it)).length
   // Indeks baris sparepart yang sama dengan baris sebelumnya (dobel di estimasi ini)
   const dupRows = new Set()
   items.forEach((it, i) => { const k = partKey(it); if (k && items.findIndex((x) => partKey(x) === k) < i) dupRows.add(i) })
@@ -116,7 +133,7 @@ export default function EstimateEditor() {
     const d = Math.min(100, Number(bulkDisc[type]) || 0)
     const n = items.filter((it) => it.item_type === type).length
     if (!n) return toast(`Belum ada baris ${type === 'sparepart' ? 'sparepart' : 'jasa'}.`, 'error')
-    setItems(items.map((it) => (it.item_type === type ? { ...it, discount_percent: d } : it)))
+    setItems(items.map((it) => (it.item_type === type ? { ...it, discount_percent: d, ...(hasFinal(it) ? { _negoAsk: true } : {}) } : it)))
     setDirty(true)
     toast(d ? `Diskon ${num(d)}% dipasang ke ${n} baris ${type === 'sparepart' ? 'part' : 'jasa'}` : `Diskon ${n} baris ${type === 'sparepart' ? 'part' : 'jasa'} dihapus`)
   }
@@ -156,6 +173,8 @@ export default function EstimateEditor() {
   }
 
   async function save() {
+    if (negoAsk && !(await confirmDialog(`${negoAsk} baris memakai jumlah nego, padahal qty, harga, atau Disc %-nya sudah diubah. Jumlah baris itu tetap angka nego (tidak dihitung ulang). Lanjut simpan?`,
+      { title: 'Jumlah nego belum dicek', ok: 'Simpan dengan jumlah nego', cancel: 'Periksa dulu' }))) return false
     const missing = findMissing(document.getElementById('estimate-form'))
     if (!est.vehicle) missing.unshift('Kendaraan')
     if (missing.length) { const m = missingMessage(missing); setError(m); toast(m, 'error'); return false }
@@ -234,6 +253,17 @@ export default function EstimateEditor() {
     if (error) return setError(errMsg(error))
     toast(est.work_order_id ? 'Work order diperbarui dari estimasi' : 'Estimasi masuk ke work order')
     nav(`/work-order/${data}`)
+  }
+
+  // Hapus draf revisi terakhir: versi sebelumnya kembali jadi versi terbaru
+  async function removeRevision() {
+    if (!(await confirmDialog(`Hapus draf Revisi ${est.revision}? Versi sebelumnya kembali jadi versi terbaru.`, { title: 'Hapus draf revisi', ok: 'Hapus', danger: true }))) return
+    setBusy(true); setError('')
+    const { data, error } = await supabase.rpc('delete_estimate_revision', { p_estimate_id: est.id })
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    toast('Draf revisi dihapus')
+    nav(`/estimasi/${data}`, { replace: true })
   }
 
   async function remove() {
@@ -371,19 +401,19 @@ export default function EstimateEditor() {
                     : <span>{it.part_no || <span className="muted">–</span>}</span>}
                 </label>
                 <label className="item-num"><span className="m-label">Qty</span>
-                  {editable ? <NumberInput value={it.qty} onChange={(x) => setItem(idx, { qty: x })} /> : <span>{num(it.qty)} {it.unit}</span>}
+                  {editable ? <NumberInput value={it.qty} onChange={(x) => setNum(idx, { qty: x })} /> : <span>{num(it.qty)} {it.unit}</span>}
                 </label>
                 {seePrice && <>
                   <label className="item-num"><span className="m-label">Harga</span>
-                    {editable ? <NumberInput value={it.unit_price} onChange={(x) => setItem(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
+                    {editable ? <NumberInput value={it.unit_price} onChange={(x) => setNum(idx, { unit_price: x })} step={500} /> : <span>{rupiah(it.unit_price)}</span>}
                   </label>
                   <label className="item-num"><span className="m-label">Disc %</span>
-                    {editable ? <NumberInput value={round2(it.discount_percent)} onChange={(x) => setItem(idx, { discount_percent: Math.min(100, x || 0) })} max={100} aria-label={`Disc % baris ${idx + 1}`} /> : <span>{num(it.discount_percent)}</span>}
+                    {editable ? <NumberInput value={round2(it.discount_percent)} onChange={(x) => setNum(idx, { discount_percent: Math.min(100, x || 0) })} max={100} aria-label={`Disc % baris ${idx + 1}`} /> : <span>{num(it.discount_percent)}</span>}
                   </label>
                   {editable ? (
                     <label className="item-num item-total"><span className="m-label">Jumlah</span>
-                      <NumberInput value={lineTotal(it)} onChange={(x) => setItem(idx, { final_total: x === '' || x === null ? null : x })} step={1} aria-label={`Jumlah (harga akhir) baris ${idx + 1}`} title="Ketik jumlah akhir hasil nego. Harga dan Disc % tidak berubah." />
-                      {hasFinal(it) && <span className="item-final small">Jumlah nego · <button type="button" className="btn-link" onClick={() => setItem(idx, { final_total: null })} title={`Kembali ke hitungan harga x qty - diskon (${rupiah(lineTotal({ ...it, final_total: null }))})`}>hitung ulang</button></span>}
+                      <NumberInput value={lineTotal(it)} onChange={(x) => setItem(idx, { final_total: x === '' || x === null ? null : x, _negoAsk: false })} step={1} aria-label={`Jumlah (harga akhir) baris ${idx + 1}`} title="Ketik jumlah akhir hasil nego. Harga dan Disc % tidak berubah." />
+                      {hasFinal(it) && <span className="item-final small">Jumlah nego · <button type="button" className="btn-link" onClick={() => setItem(idx, { final_total: null, _negoAsk: false })} title={`Kembali ke hitungan harga x qty - diskon (${rupiah(lineTotal({ ...it, final_total: null }))})`}>hitung ulang</button></span>}
                     </label>
                   ) : <div className="item-num item-total"><span className="m-label">Jumlah</span><strong>{rupiah(lineTotal(it))}</strong>{hasFinal(it) && <span className="item-final small">Jumlah nego</span>}</div>}
                 </>}
@@ -394,6 +424,13 @@ export default function EstimateEditor() {
                     <button className="btn-icon danger" onClick={() => removeItem(idx)} aria-label="Hapus"><X size={16} strokeWidth={1.75} /></button>
                   </>}
                 </div>
+                {editable && seePrice && it._negoAsk && hasFinal(it) && (
+                  <div className="alert alert-warn small nego-ask">
+                    Qty, harga, atau Disc % baris ini diubah, tapi Jumlah masih angka nego {rupiah(lineTotal(it))}.{' '}
+                    <button type="button" className="btn btn-sm" onClick={() => setItem(idx, { final_total: null, _negoAsk: false })}>Hitung ulang jadi {rupiah(lineTotal({ ...it, final_total: null }))}</button>{' '}
+                    <button type="button" className="btn btn-sm" onClick={() => setItem(idx, { _negoAsk: false })}>Tetap {rupiah(lineTotal(it))}</button>
+                  </div>
+                )}
               </div>
             )})}
             {seePrice && <div className="item-group-sub"><span>Subtotal {g.no}</span><strong>{rupiah(g.items.reduce((t, i) => t + lineTotal(i), 0))}</strong></div>}
@@ -422,11 +459,15 @@ export default function EstimateEditor() {
             {est.work_order_id ? 'Simpan & perbarui work order' : 'Masukkan ke work order'}
           </button>
         )}
-        {canStatus && est.status !== 'draf' && <button className="btn" onClick={revise} disabled={busy}>Buat revisi</button>}
+        {canStatus && est.status !== 'draf' && !woInvoiced && <button className="btn" onClick={revise} disabled={busy}>Buat revisi</button>}
         {est.work_order && est.status === 'disetujui' && <Link className="btn" to={`/work-order/${est.work_order.id}`}>Buka work order</Link>}
         {editable && est.id && est.revision === 0 && !est.work_order_id && <button className="btn btn-link danger" onClick={remove}>Hapus draf</button>}
+        {editable && est.id && est.revision > 0 && <button className="btn btn-link danger" onClick={removeRevision} disabled={busy}>Hapus draf revisi</button>}
       </div>
-      {est.status !== 'draf' && est.is_latest && can(role, 'editEstimates') && (
+      {est.status !== 'draf' && est.is_latest && can(role, 'editEstimates') && woInvoiced && (
+        <p className="small muted">Work order estimasi ini sudah masuk invoice terbit, jadi estimasinya tidak bisa direvisi. Pekerjaan yang masih kurang dibuat lewat <b>+ Pengerjaan tambahan</b> di <Link to={`/work-order/${est.work_order_id}`}>work order</Link>, lalu ditagih di invoice baru.</p>
+      )}
+      {est.status !== 'draf' && est.is_latest && can(role, 'editEstimates') && !woInvoiced && (
         <p className="small muted">Estimasi ini sudah masuk work order. Untuk mengubahnya, klik <b>Buat revisi</b>, ubah, lalu klik <b>Simpan &amp; perbarui work order</b>. Isi work order akan diganti dengan revisi terbaru.</p>
       )}
 
@@ -448,7 +489,7 @@ export default function EstimateEditor() {
       {previewOpen && <EstimatePreview id={est.id} onClose={() => setPreviewOpen(false)} />}
       {picker === 'part' && <PartPickerModal section={lastSection} vehicle={est.vehicle} existing={items} history={partHistory}
         added={pickedCount} onAddQty={addQty} onClose={closePicker} onPick={addItem} canAddCatalog={can(role, 'editParts')} />}
-      {picker === 'jasa' && <ServicePickerModal section={lastSection} existing={items} added={pickedCount} onClose={closePicker} onPick={addItem} canAddCatalog={can(role, 'editServices')} />}
+      {picker === 'jasa' && <ServicePickerModal section={lastSection} vehicle={est.vehicle} existing={items} added={pickedCount} onClose={closePicker} onPick={addItem} canAddCatalog={can(role, 'editServices')} />}
       {catalogRow !== null && items[catalogRow] && (() => {
         const it = items[catalogRow]
         const isPart = it.item_type === 'sparepart'
@@ -501,6 +542,10 @@ async function openWorkOrderFor(vehicleId) {
   const empty = open.find((w) => !w.estimates?.length)
   if (empty) return { ...NO_LINK, work_order: { id: empty.id, number: empty.number }, work_order_id: empty.id }
   const parent = open.find((w) => !w.is_additional) || open[0]
-  if (parent) return { ...NO_LINK, is_additional: true, parent_work_order_id: parent.id, parent_wo: { id: parent.id, number: parent.number } }
+  if (parent) {
+    // Kop surat ikut estimasi work order asal
+    const { data: kop } = await supabase.rpc('wo_letterhead', { p_wo: parent.id })
+    return { ...NO_LINK, is_additional: true, parent_work_order_id: parent.id, parent_wo: { id: parent.id, number: parent.number }, ...(kop ? { letterhead_id: kop } : {}) }
+  }
   return NO_LINK
 }

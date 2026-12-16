@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
-import { likeTerm } from '../lib/format'
+import { likeTerm, TRUCK_SIZES, isTruckSize, guessTruckSize } from '../lib/format'
 import { CUSTOMER_TYPE } from '../lib/roles'
 import { fetchInsurers, resolveInsurer } from '../lib/queries'
 import { Field, Modal, ErrorBox, NumberInput } from './ui'
 
-export const EMPTY_VEHICLE = { plate_number: '', brand: '', model: '', year: '', color: '', chassis_number: '', engine_number: '', last_km: '', notes: '', insured: false, insurer_name: '', insured_name: '' }
+export const EMPTY_VEHICLE = { plate_number: '', brand: '', model: '', year: '', color: '', chassis_number: '', engine_number: '', last_km: '', truck_size: '', notes: '', insured: false, insurer_name: '', insured_name: '' }
 export const EMPTY_CUSTOMER = { type: 'perorangan', name: '', phone: '', email: '', address: '', contact_person: '', notes: '' }
 
 export function cleanVehicle(v) {
@@ -15,6 +15,8 @@ export function cleanVehicle(v) {
     year: v.year === '' ? null : Number(v.year) || null,
     color: v.color || null, chassis_number: v.chassis_number || null, engine_number: v.engine_number || null,
     last_km: v.last_km === '' ? null : Number(v.last_km) || null,
+    // Kosong: ditebak dari merek/tipe (HINO DUTRO = TRUK KECIL, HINO 500 = TRUK BESAR)
+    truck_size: isTruckSize(v.truck_size) ? v.truck_size : (guessTruckSize(v) || null),
     notes: v.notes || null,
   }
 }
@@ -29,6 +31,12 @@ export function VehicleFields({ v, set, ownerName }) {
       <Field label="Tipe"><input value={v.model || ''} onChange={up('model')} placeholder="Avanza 1.3 G" /></Field>
       <Field label="Tahun"><NumberInput value={v.year} onChange={(x) => set({ ...v, year: x })} min={1950} step={1} plain /></Field>
       <Field label="Warna"><input value={v.color || ''} onChange={up('color')} /></Field>
+      <Field label="Ukuran truk" hint={!isTruckSize(v.truck_size) && guessTruckSize(v) ? `Kosong: otomatis ${guessTruckSize(v)} dari merek/tipe` : 'Menyaring jasa dan sparepart boks di estimasi'}>
+        <select value={isTruckSize(v.truck_size) ? v.truck_size : ''} onChange={up('truck_size')}>
+          <option value="">{guessTruckSize(v) ? `Otomatis (${guessTruckSize(v)})` : 'Belum diisi'}</option>
+          {TRUCK_SIZES.map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </Field>
       <Field label="Kilometer terakhir"><NumberInput value={v.last_km} onChange={(x) => set({ ...v, last_km: x })} step={1} /></Field>
       <Field label="No. Rangka"><input value={v.chassis_number || ''} onChange={up('chassis_number')} /></Field>
       <Field label="No. Mesin"><input value={v.engine_number || ''} onChange={up('engine_number')} /></Field>

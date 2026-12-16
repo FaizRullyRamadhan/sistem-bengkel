@@ -42,7 +42,9 @@ Yang dibutuhkan: akun GitHub (sudah ada), email untuk daftar Supabase dan Cloudf
    [`018_daftar_akun_khusus_developer.sql`](../supabase/migrations/018_daftar_akun_khusus_developer.sql), lalu
    [`019_kop_surat_ganda.sql`](../supabase/migrations/019_kop_surat_ganda.sql), lalu
    [`020_nomor_invoice_per_kop.sql`](../supabase/migrations/020_nomor_invoice_per_kop.sql), lalu
-   [`021_kategori_kabin_boks.sql`](../supabase/migrations/021_kategori_kabin_boks.sql).
+   [`021_kategori_kabin_boks.sql`](../supabase/migrations/021_kategori_kabin_boks.sql), lalu
+   semua file berikutnya di folder [`supabase/migrations`](../supabase/migrations) sesuai urutan nomornya
+   (`022` sampai `041`, termasuk impor katalog & jasa HINO `024`, `025`, `038`, `039`).
 
 > Setiap file dijalankan **sekali saja**. Jika Anda sudah menjalankan `001` sebelumnya, cukup jalankan file yang lebih baru. Kalau dijalankan dua kali akan muncul error "already exists", itu tanda sudah terpasang.
 > Jika Supabase menampilkan peringatan "destructive operation", klik **Run this query** untuk melanjutkan.

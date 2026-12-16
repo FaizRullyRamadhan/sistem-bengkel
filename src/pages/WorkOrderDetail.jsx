@@ -67,8 +67,16 @@ export default function WorkOrderDetail() {
   async function makeInvoice() {
     setBusy(true); setError('')
     // Ikutkan work order lain kendaraan ini yang juga siap ditagih (mis. pengerjaan tambahan) dengan penagihan yang sama
+    // Hanya work order induk dan unit tambahannya. Work order lain di nopol ini (mis. kunjungan lama)
+    // tidak ikut otomatis, tapi tetap bisa dipilih di draf invoice.
     const { data: bill } = await supabase.rpc('billable_work_orders', { p_vehicle: w.vehicle_id })
-    const ids = [w.id, ...(bill || []).filter((b) => b.work_order_id !== w.id && (b.insurer_id || null) === (w.insurer_id || null)).map((b) => b.work_order_id)]
+    const others = (bill || []).filter((b) => b.work_order_id !== w.id && (b.insurer_id || null) === (w.insurer_id || null))
+    let ids = [w.id]
+    if (others.length) {
+      const root = w.parent_work_order_id || w.id
+      const { data: fam } = await supabase.from('work_orders').select('id, parent_work_order_id').in('id', others.map((b) => b.work_order_id))
+      ids = ids.concat((fam || []).filter((x) => x.id === root || x.parent_work_order_id === root).map((x) => x.id))
+    }
     const { data, error } = await supabase.rpc('create_invoice_draft', { p_work_orders: ids })
     setBusy(false)
     if (error) return setError(errMsg(error))
@@ -311,8 +319,8 @@ export default function WorkOrderDetail() {
       </div>
 
       {spkOpen && <SpkModal w={w} onClose={() => setSpkOpen(false)} onSaved={() => { setSpkOpen(false); setError(''); toast('SPK disimpan'); load() }} />}
-      {notesOpen && <NotesModal w={w} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
-      {datesOpen && <DatesModal w={w} toStatus={datesOpen === true ? null : datesOpen} onClose={() => setDatesOpen(false)}
+      {notesOpen && <NotesModal w={w} invoiced={invoiced} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
+      {datesOpen && <DatesModal w={w} invoiced={invoiced} toStatus={datesOpen === true ? null : datesOpen} onClose={() => setDatesOpen(false)}
         onSaved={() => { toast(datesOpen === true ? 'Tanggal disimpan' : 'Status: ' + WO_STATUS[datesOpen]); setDatesOpen(false); load() }} />}
     </div>
   )
@@ -321,7 +329,7 @@ export default function WorkOrderDetail() {
 // Tanggal masuk / mulai / selesai / keluar bisa diatur manual (mis. input susulan).
 // Tanggal selesai menentukan periode omzet di laporan.
 // toStatus = 'diambil': sekaligus menandai kendaraan diambil dengan tanggal keluar yang dipilih.
-function DatesModal({ w, toStatus, onClose, onSaved }) {
+function DatesModal({ w, toStatus, invoiced, onClose, onSaved }) {
   const status = toStatus || w.status
   const now = toLocalInput(new Date())
   const [f, setF] = useState({
@@ -345,10 +353,12 @@ function DatesModal({ w, toStatus, onClose, onSaved }) {
     for (let i = 1; i < order.length; i++) {
       if (order[i][1] < order[i - 1][1]) return setError(`${order[i][0]} tidak boleh sebelum ${order[i - 1][0].toLowerCase()}.`)
     }
-    setBusy(true); setError('')
     if (toStatus && f.finished_at && f.finished_at < toLocalInput(w.entered_at)) return setError('Tanggal & jam selesai tidak boleh sebelum tanggal masuk.')
+    setBusy(true); setError('')
     const patch = toStatus ? { status: toStatus } : {}
-    for (const [k] of fields) patch[k] = fromLocalInput(f[k])
+    // Hanya tanggal yang diubah yang dikirim (tanggal selesai terkunci setelah invoice terbit)
+    for (const [k] of fields) if (f[k] !== toLocalInput(w[k])) patch[k] = fromLocalInput(f[k])
+    if (!Object.keys(patch).length) { setBusy(false); return onSaved() }
     const { error } = await supabase.from('work_orders').update(patch).eq('id', w.id)
     setBusy(false)
     if (error) return setError(errMsg(error))
@@ -362,8 +372,8 @@ function DatesModal({ w, toStatus, onClose, onSaved }) {
         {toStatus === 'diambil' && <p className="muted small">Kendaraan {w.vehicle?.plate_number} keluar dari bengkel. Tanggal & jam terisi waktu sekarang, ubah bila perlu.</p>}
         {fields.map(([k, label]) => (
           <Field key={k} label={label} required={k === 'entered_at' || (k === 'finished_at' && done) || (k === 'picked_up_at' && status === 'diambil')}
-            hint={k === 'finished_at' ? 'Menentukan bulan omzet kendaraan ini di laporan.' : null}>
-            <input type="datetime-local" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })}
+            hint={k === 'finished_at' ? (invoiced && w.finished_at ? 'Terkunci karena sudah masuk invoice terbit.' : 'Menentukan bulan omzet kendaraan ini di laporan.') : null}>
+            <input type="datetime-local" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} disabled={k === 'finished_at' && invoiced && Boolean(w.finished_at)}
               required={k === 'entered_at' || (k === 'finished_at' && done) || (k === 'picked_up_at' && status === 'diambil')} />
           </Field>
         ))}
@@ -430,13 +440,14 @@ function SpkModal({ w, onClose, onSaved }) {
   )
 }
 
-function NotesModal({ w, onClose, onSaved }) {
+function NotesModal({ w, invoiced, onClose, onSaved }) {
   const [f, setF] = useState({ km_in: w.km_in ?? '', complaint: w.complaint || '', work_notes: w.work_notes || '', po_number: w.po_number || '', ...insuranceFrom(w) })
   const [error, setError] = useState('')
   async function save(e) {
     e.preventDefault()
     try {
-      const ins = await resolveInsurance(f)
+      // Asuransi terkunci setelah invoice terbit: tidak dikirim
+      const ins = invoiced ? {} : await resolveInsurance(f)
       const { error } = await supabase.from('work_orders').update({
         km_in: f.km_in === '' ? null : Number(f.km_in), complaint: f.complaint || null, work_notes: f.work_notes || null, po_number: f.po_number || null,
         ...ins,
@@ -450,7 +461,8 @@ function NotesModal({ w, onClose, onSaved }) {
       footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="notes-form">Simpan</button></>}>
       <form id="notes-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <InsuranceFields value={f} onChange={(x) => setF({ ...f, ...x })} ownerName={w.customer?.name} />
+        <InsuranceFields value={f} onChange={(x) => setF({ ...f, ...x })} ownerName={w.customer?.name} disabled={invoiced} />
+        {invoiced && <p className="small muted">Asuransi dan tertanggung terkunci karena work order ini sudah masuk invoice terbit.</p>}
         <div className="grid-2">
           <Field label="KM masuk"><NumberInput value={f.km_in} onChange={(x) => setF({ ...f, km_in: x })} step={1} /></Field>
           <Field label="No. PO"><input value={f.po_number} onChange={(e) => setF({ ...f, po_number: e.target.value })} /></Field>
