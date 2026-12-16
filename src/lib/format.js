@@ -40,4 +40,13 @@ export const SECTIONS = [['kabin', 'Kabin'], ['boks', 'Boks']]
 // Sparepart kabin memakai jenis mobil (merek, mis. HINO 500), sparepart boks memakai ukuran truk.
 export const TRUCK_SIZES = ['TRUK BESAR', 'TRUK KECIL']
 export const isTruckSize = (x) => TRUCK_SIZES.includes((x || '').trim().replace(/\s+/g, ' ').toUpperCase())
+// Ukuran truk ditebak dari merek/tipe kendaraan: HINO DUTRO = TRUK KECIL, HINO 500 = TRUK BESAR. Kosong jika tidak bisa ditebak.
+export function guessTruckSize(v) {
+  const name = [v?.brand, v?.model].filter(Boolean).join(' ').toUpperCase()
+  if (/DUTRO/.test(name)) return 'TRUK KECIL'
+  if (/(^|[^0-9])500([^0-9]|$)/.test(name)) return 'TRUK BESAR'
+  return ''
+}
+// Ukuran truk kendaraan: dari data kendaraan, kalau kosong ditebak dari merek/tipe.
+export const vehicleTruckSize = (v) => (isTruckSize(v?.truck_size) ? v.truck_size : guessTruckSize(v))
 export const sectionLabel = (s) => (s === 'boks' ? 'Boks' : 'Kabin')

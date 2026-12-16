@@ -99,7 +99,13 @@ function Revenue() {
     const byPlate = Object.values(plates).sort((a, b) => a.done_date.localeCompare(b.done_date) || a.plate.localeCompare(b.plate))
     const noModal = doneLines.filter((l) => l.source === 'gudang' && l.modal === null)
     const noEstimate = byPlate.filter((v) => !(linesBy[v.plate] || []).some((l) => l.source === 'estimasi'))
-    return { done, wip, sum, per: Object.values(per), byPlate, linesBy, doneLines, noModal, noEstimate }
+    // Ada omzet sparepart dari estimasi, tapi Gudang belum mencatat sparepart keluar ke nopol itu (modal part Rp 0)
+    const noStockOut = byPlate.filter((v) => {
+      const ls = linesBy[v.plate] || []
+      return ls.some((l) => l.source === 'estimasi' && l.kind === 'sparepart' && l.amount > 0)
+        && !ls.some((l) => l.source === 'gudang' && l.kind === 'sparepart')
+    })
+    return { done, wip, sum, per: Object.values(per), byPlate, linesBy, doneLines, noModal, noEstimate, noStockOut }
   }, [rows, lines, group])
 
   const GROUP_LABEL = { nopol: 'Per kendaraan', rincian: 'Rincian per nopol', hari: 'Per hari', bulan: 'Per bulan' }
@@ -198,6 +204,12 @@ function Revenue() {
             <div className="alert alert-info small">
               {data.noModal.length} barang keluar belum ada harga belinya ({[...new Set(data.noModal.map((l) => l.item_name))].slice(0, 5).join(', ')}), jadi modalnya dihitung Rp 0 dan laba terlihat lebih besar.
               Isi harga belinya di <Link to="/stok">Gudang</Link> → buka barang → Ubah harga.
+            </div>
+          )}
+          {data.noStockOut.length > 0 && (
+            <div className="alert alert-warn small">
+              {data.noStockOut.length} kendaraan sudah ada omzet sparepart dari estimasi, tapi belum ada sparepart yang dikeluarkan Gudang ke nopolnya ({data.noStockOut.slice(0, 5).map((v) => v.plate).join(', ')}{data.noStockOut.length > 5 ? ', …' : ''}), jadi modal sparepartnya Rp 0 dan laba terlihat lebih besar.
+              Catat barang keluarnya di work order → <b>Barang dari gudang</b>.
             </div>
           )}
           {data.noEstimate.length > 0 && (

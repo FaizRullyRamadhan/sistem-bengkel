@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { likeTerm, rupiah, tanggal, num, SECTIONS, sectionLabel, TRUCK_SIZES, isTruckSize } from '../lib/format'
+import { likeTerm, rupiah, tanggal, num, SECTIONS, sectionLabel, TRUCK_SIZES, isTruckSize, vehicleTruckSize } from '../lib/format'
 import { Modal, Field, ErrorBox, NumberInput } from './ui'
 
 // Kunci untuk mengenali sparepart yang sama: sparepart katalog lewat part_id,
@@ -92,6 +92,12 @@ export function PartMakeField({ section, value, onChange, makes = [], listId }) 
 // Pilihan jenis mobil terakhir di pemilih jasa, dipakai juga untuk sparepart boks.
 export const CLASS_KEY = 'jasa-jenis-mobil'
 
+// Filter awal ukuran truk di pemilih jasa / sparepart boks: ikut kendaraan, kalau tidak diketahui pakai pilihan terakhir
+function initialClass(vehicle, only = null) {
+  const v = vehicleTruckSize(vehicle) || localStorage.getItem(CLASS_KEY) || ''
+  return !only || only(v) ? v : ''
+}
+
 // Daftar jenis mobil yang sudah dipakai di daftar jasa (mis. TRUK BESAR, MOBIL KECIL).
 export async function serviceClasses() {
   const { data } = await supabase.from('services').select('vehicle_class').not('vehicle_class', 'is', null)
@@ -129,7 +135,7 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
   const [section, setSection] = useState(initial)
   const [make, setMake] = useState('')
   const [makes, setMakes] = useState([])
-  const [cls, setCls] = useState(() => { const v = localStorage.getItem(CLASS_KEY) || ''; return isTruckSize(v) ? v : '' })
+  const [cls, setCls] = useState(() => initialClass(vehicle, isTruckSize))
   const isBoks = section === 'boks'
 
   useEffect(() => {
@@ -150,8 +156,9 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
     const h = setTimeout(async () => {
       let q = supabase.from('parts').select('*').eq('is_active', true).eq('section', section)
         .or(`name.ilike.${likeTerm(term)},code.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)},compatibility.ilike.${likeTerm(term)}`)
-      if (isBoks) { if (cls) q = q.eq('vehicle_make', cls) }
-      else if (make) q = q.eq('vehicle_make', make)
+      // Jenis mobil kosong = berlaku untuk semua jenis, jadi tetap ikut tampil
+      if (isBoks) { if (cls) q = q.or(`vehicle_make.eq.${JSON.stringify(cls)},vehicle_make.is.null`) }
+      else if (make) q = q.or(`vehicle_make.eq.${JSON.stringify(make)},vehicle_make.is.null`)
       const { data } = await q.order('name').limit(40)
       setRows(data || [])
     }, 200)
@@ -248,14 +255,14 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
 }
 
 // Pop-up tetap terbuka setelah memilih, jadi bisa menambah banyak jasa sekaligus.
-export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, section: initial = 'kabin', canAddCatalog = false }) {
+export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, section: initial = 'kabin', vehicle = null, canAddCatalog = false }) {
   const [term, setTerm] = useState('')
   const [adding, setAdding] = useState(null)
   const [flash, setFlash] = useState('')
   const inputRef = useRef(null)
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
-  const [cls, setCls] = useState(() => localStorage.getItem(CLASS_KEY) || '')
+  const [cls, setCls] = useState(() => initialClass(vehicle))
   const [classes, setClasses] = useState([])
   useEffect(() => { serviceClasses().then(setClasses) }, [])
   function pickClass(v) { setCls(v); localStorage.setItem(CLASS_KEY, v) }

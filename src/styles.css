@@ -451,6 +451,7 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 .item-head, .item-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 90px 130px 80px 130px 96px; gap: 8px; align-items: center; padding: 8px 16px; }
 .item-head { background: var(--surface-2); font-size: .75rem; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
 .item-row { border-bottom: 1px solid var(--line); }
+.item-row .nego-ask { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .no-price .item-head, .no-price .item-row { grid-template-columns: minmax(0, 1fr) 150px 120px 96px; }
 .item-pn { display: flex; flex-direction: column; min-width: 0; }
 .item-pn input { padding: 7px 8px; font-variant-numeric: tabular-nums; }
