@@ -54,6 +54,13 @@ export async function vehicleMakes() {
   return [...new Set((data || []).map((x) => x.vehicle_make))].sort()
 }
 
+// Daftar jenis mobil yang sudah dipakai di daftar jasa (mis. TRUK BESAR, MOBIL KECIL).
+export async function serviceClasses() {
+  const { data } = await supabase.from('services').select('vehicle_class').not('vehicle_class', 'is', null)
+  return [...new Set((data || []).map((x) => x.vehicle_class))].sort()
+}
+export const normClass = (x) => (x || '').trim().replace(/\s+/g, ' ').toUpperCase() || null
+
 // Jenis mobil di katalog yang cocok dengan kendaraan ("merek tipe" atau mereknya saja)
 export function matchMake(list, vehicle) {
   const norm = (x) => (x || '').trim().replace(/\s+/g, ' ').toUpperCase()
@@ -200,15 +207,21 @@ export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, 
   const inputRef = useRef(null)
   const [rows, setRows] = useState([])
   const [section, setSection] = useState(initial)
+  const [cls, setCls] = useState(() => localStorage.getItem('jasa-jenis-mobil') || '')
+  const [classes, setClasses] = useState([])
+  useEffect(() => { serviceClasses().then(setClasses) }, [])
+  function pickClass(v) { setCls(v); localStorage.setItem('jasa-jenis-mobil', v) }
   useEffect(() => {
     const h = setTimeout(async () => {
       let q = supabase.from('services').select('*').eq('is_active', true).eq('section', section).order('name').limit(50)
       if (term.trim()) q = q.or(`name.ilike.${likeTerm(term)},category.ilike.${likeTerm(term)}`)
+      // Jasa tanpa jenis mobil berlaku untuk semua jenis, jadi tetap ikut tampil
+      if (cls) q = q.or(`vehicle_class.eq.${JSON.stringify(cls)},vehicle_class.is.null`)
       const { data } = await q
       setRows(data || [])
     }, 200)
     return () => clearTimeout(h)
-  }, [term, section])
+  }, [term, section, cls])
   const base = { item_type: 'jasa', part_id: null, batch_id: null, unit: null, qty: 1, discount_percent: 0, section }
   const inEst = (sid) => existing.some((x) => x.item_type === 'jasa' && x.service_id === sid)
   function add(item, clear) {
@@ -220,16 +233,24 @@ export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, 
   return (
     <Modal title={'Pilih jasa perbaikan ' + sectionLabel(section).toLowerCase()} onClose={onClose} footer={<PickerFooter added={added} flash={flash} onClose={onClose} />}>
       <SectionSwitch value={section} onChange={setSection} />
-      <input ref={inputRef} autoFocus placeholder="Cari jasa…" value={term} onChange={(e) => setTerm(e.target.value)} />
+      <div className="filters">
+        <input ref={inputRef} className="grow" autoFocus placeholder="Cari jasa…" value={term} onChange={(e) => setTerm(e.target.value)} />
+        {classes.length > 0 && (
+          <select value={classes.includes(cls) ? cls : ''} onChange={(e) => pickClass(e.target.value)} aria-label="Jenis mobil">
+            <option value="">Semua jenis mobil</option>
+            {classes.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        )}
+      </div>
       <div className="list mt">
         {rows.map((s) => (
           <button key={s.id} className="list-row" onClick={() => add({ ...base, service_id: s.id, description: s.name, unit_price: Number(s.standard_price) })}>
-            <div className="grow"><strong>{s.name}</strong>{inEst(s.id) && <> <span className="badge badge-nospk">Sudah ada di estimasi</span></>}<div className="muted small">{s.category}</div></div>
+            <div className="grow"><strong>{s.name}</strong>{inEst(s.id) && <> <span className="badge badge-nospk">Sudah ada di estimasi</span></>}<div className="muted small">{[s.vehicle_class, s.category].filter(Boolean).join(' · ')}</div></div>
             <span>{rupiah(s.standard_price)}</span>
           </button>
         ))}
         {canAddCatalog && (
-          <button className="list-row" onClick={() => setAdding({ name: term.trim(), section })}>
+          <button className="list-row" onClick={() => setAdding({ name: term.trim(), section, vehicle_class: classes.includes(cls) ? cls : '' })}>
             <div className="grow"><strong>+ Tambah jasa baru ke katalog</strong><div className="muted small">Tersimpan di daftar jasa dan langsung masuk ke estimasi ini</div></div>
           </button>
         )}
@@ -294,14 +315,14 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
   const isPart = type === 'sparepart'
   const [f, setF] = useState({
     code: initial.code || '', name: initial.name || '', section: initial.section || 'kabin',
-    vehicle_make: initial.vehicle_make || '', category: initial.category || '', unit: initial.unit || 'pcs',
+    vehicle_make: initial.vehicle_make || '', vehicle_class: initial.vehicle_class || '', category: initial.category || '', unit: initial.unit || 'pcs',
     price: initial.price ?? '',
   })
   const [makes, setMakes] = useState([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
-    if (!isPart) return
+    if (!isPart) { serviceClasses().then(setMakes); return }
     vehicleMakes().then((list) => {
       setMakes(list)
       // Jenis mobil belum diisi: pakai jenis mobil katalog yang cocok dengan kendaraan di estimasi
@@ -339,7 +360,7 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
         if (same?.length) { row = same[0]; reused = true }
         else {
           const { data, error } = await supabase.from('services').insert({
-            name, section: f.section, category: f.category.trim() || null, standard_price: Number(f.price) || 0, is_active: true,
+            name, section: f.section, vehicle_class: normClass(f.vehicle_class), category: f.category.trim() || null, standard_price: Number(f.price) || 0, is_active: true,
           }).select('*').single()
           if (error) throw error
           row = data
@@ -369,6 +390,12 @@ export function CatalogAddModal({ type, initial = {}, vehicle = null, onClose, o
             <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
               <input list="catalog-add-makes" value={f.vehicle_make} onChange={up('vehicle_make')} placeholder="HINO 500, ISUZU ELF…" />
               <datalist id="catalog-add-makes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
+            </Field>
+          )}
+          {!isPart && (
+            <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
+              <input list="catalog-add-classes" value={f.vehicle_class} onChange={up('vehicle_class')} placeholder="TRUK BESAR, MOBIL KECIL…" />
+              <datalist id="catalog-add-classes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
             </Field>
           )}
           <Field label="Kategori"><input value={f.category} onChange={up('category')} placeholder={isPart ? 'Body, Lampu, Filter…' : 'Las, Cat, Ketok…'} /></Field>
