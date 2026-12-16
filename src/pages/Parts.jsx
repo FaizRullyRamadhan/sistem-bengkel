@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { likeTerm, rupiah, SECTIONS, sectionLabel } from '../lib/format'
-import { vehicleMakes } from '../components/ItemPickers'
+import { likeTerm, rupiah, SECTIONS, sectionLabel, TRUCK_SIZES, isTruckSize } from '../lib/format'
+import { vehicleMakes, PartMakeField, partMakeFits, partMakeError } from '../components/ItemPickers'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
 
 const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', vehicle_make: '', ref_sell_price: '', section: 'kabin', is_active: true }
@@ -48,13 +48,13 @@ export default function Parts() {
       </PageHead>
       <div className="filters">
         <input className="grow" placeholder="Cari nama, kode, merek, jenis mobil, atau kecocokan…" value={term} onChange={(e) => setTerm(e.target.value)} />
-        <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="Kategori perbaikan">
+        <select value={section} onChange={(e) => { const v = e.target.value; setSection(v); if (make && v && !partMakeFits(v, make)) setMake('') }} aria-label="Kategori perbaikan">
           <option value="">Kabin & Boks</option>
           {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
         </select>
         <select value={make} onChange={(e) => setMake(e.target.value)} aria-label="Jenis mobil">
           <option value="">Semua jenis mobil</option>
-          {makes.map((m) => <option key={m} value={m}>{m}</option>)}
+          {(section === 'boks' ? TRUCK_SIZES : section === 'kabin' ? makes.filter((m) => !isTruckSize(m)) : makes).map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
         <select value={cat} onChange={(e) => setCat(e.target.value)}>
           <option value="">Semua kategori</option>
@@ -101,6 +101,8 @@ function PartModal({ part, categories, makes, onClose, onSaved }) {
     e.preventDefault()
     setBusy(true); setError('')
     try {
+      const makeErr = partMakeError(p.section || 'kabin', p.vehicle_make)
+      if (makeErr) throw new Error(makeErr)
       const payload = {
         code: p.code.trim().toUpperCase(), name: p.name.trim(), brand: p.brand || null, category: p.category?.trim() || null,
         unit: p.unit || 'pcs', vehicle_make: p.vehicle_make?.trim().toUpperCase() || null, compatibility: p.compatibility || null, section: p.section || 'kabin',
@@ -125,14 +127,14 @@ function PartModal({ part, categories, makes, onClose, onSaved }) {
           <Field label="Kode" required><input value={p.code} onChange={up('code')} required /></Field>
           <Field label="Nama" required><input value={p.name} onChange={up('name')} required /></Field>
           <Field label="Kategori perbaikan" required>
-            <select value={p.section || 'kabin'} onChange={up('section')}>
+            <select value={p.section || 'kabin'} onChange={(e) => {
+              const sec = e.target.value
+              setP({ ...p, section: sec, ...(!partMakeFits(sec, p.vehicle_make) ? { vehicle_make: '' } : {}) })
+            }}>
               {SECTIONS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </Field>
-          <Field label="Jenis mobil" hint="Kosongkan jika berlaku untuk semua jenis mobil">
-            <input list="part-makes" value={p.vehicle_make || ''} onChange={up('vehicle_make')} placeholder={p.section === 'boks' ? 'TRUK BESAR, TRUK KECIL' : 'HINO 500, HINO DUTRO…'} />
-            <datalist id="part-makes">{makes.map((m) => <option key={m} value={m} />)}</datalist>
-          </Field>
+          <PartMakeField section={p.section || 'kabin'} value={p.vehicle_make} onChange={(v) => setP({ ...p, vehicle_make: v })} makes={makes} listId="part-makes" />
           <Field label="Merek"><input value={p.brand || ''} onChange={up('brand')} /></Field>
           <Field label="Kategori">
             <input list="part-cats" value={p.category || ''} onChange={up('category')} placeholder="Oli, Rem, Filter…" />
