@@ -37,4 +37,7 @@ export function fromLocalInput(s) {
 }
 // Kategori perbaikan (katalog sparepart, daftar jasa, baris estimasi)
 export const SECTIONS = [['kabin', 'Kabin'], ['boks', 'Boks']]
+// Sparepart kabin memakai jenis mobil (merek, mis. HINO 500), sparepart boks memakai ukuran truk.
+export const TRUCK_SIZES = ['TRUK BESAR', 'TRUK KECIL']
+export const isTruckSize = (x) => TRUCK_SIZES.includes((x || '').trim().replace(/\s+/g, ' ').toUpperCase())
 export const sectionLabel = (s) => (s === 'boks' ? 'Boks' : 'Kabin')
