@@ -20,7 +20,8 @@ export const MOVE_LABEL = {
   transfer_masuk: 'Transfer masuk',
   opname: 'Stok opname',
 }
-const IN_TYPES = ['saldo_awal', 'masuk_retur', 'masuk_penyesuaian']
+const IN_TYPES = ['masuk_pembelian', 'saldo_awal', 'masuk_retur', 'masuk_penyesuaian']
+const IN_LABEL = { masuk_pembelian: 'Dari supplier (nota menyusul)', masuk_retur: 'Retur / barang kembali' }
 const OUT_OTHER = ['keluar_rusak', 'keluar_retur_supplier', 'keluar_penyesuaian']
 
 // Barang keluar yang masih bisa dibatalkan / diubah (bukan bagian dari pembatalan pembelian)
@@ -172,7 +173,7 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
   const [item, setItemRaw] = useState(initialItem || null)
   const [unit, setUnit] = useState(initialItem?.unit || '')
   const setItem = (it) => { setItemRaw(it); setUnit(it?.unit || '') }
-  const [f, setF] = useState({ type: 'saldo_awal', qty: '', buy: '', sell: '', notes: '' })
+  const [f, setF] = useState({ type: 'masuk_pembelian', qty: '', buy: '', sell: '', notes: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [count, setCount] = useState(0)
@@ -210,7 +211,7 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
       <form id="stock-in-form" onSubmit={save}>
         <ErrorBox error={error} />
         {count > 0 && <div className="alert alert-info">{count} barang sudah disimpan.</div>}
-        <p className="muted small">Barang dari supplier dicatat lewat menu Pembelian. Setiap barang masuk menjadi batch baru dengan harganya sendiri; batch lama tidak berubah.</p>
+        <p className="muted small">Barang dari supplier: pilih jenis "Dari supplier (nota menyusul)". Stok langsung bertambah, lalu Finance menarik barang ini ke nota di menu Pembelian (stok tidak bertambah lagi). Setiap barang masuk menjadi batch baru dengan harganya sendiri; batch lama tidak berubah.</p>
         <div className="item-unit-row">
           <Field label="Barang" required><ItemSearch value={item} onChange={setItem} autoFocus={!initialItem} branchId={branchId} /></Field>
           <Field label="Satuan" required hint={item && unit.trim() && unit.trim() !== item.unit ? 'Satuan barang ini ikut diubah' : null}>
@@ -221,13 +222,13 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
         <div className="grid-2">
           <Field label="Jenis" required>
             <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-              {IN_TYPES.map((t) => <option key={t} value={t}>{t === 'masuk_retur' ? 'Retur / barang kembali' : MOVE_LABEL[t]}</option>)}
+              {IN_TYPES.map((t) => <option key={t} value={t}>{IN_LABEL[t] || MOVE_LABEL[t]}</option>)}
             </select>
           </Field>
           <Field label={'Jumlah' + (item && unit.trim() ? ` (${unit.trim()})` : '')} required>
             <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" required />
           </Field>
-          <Field label="Harga beli per satuan (Rp)" hint="Boleh dikosongkan, lalu diisi nanti lewat Ubah harga di kartu stok.">
+          <Field label="Harga beli per satuan (Rp)" hint={f.type === 'masuk_pembelian' ? 'Opsional. Boleh dikosongkan; Finance mengisi harga dari nota saat menarik barang ini ke Pembelian.' : 'Boleh dikosongkan, lalu diisi nanti lewat Ubah harga di kartu stok.'}>
             <NumberInput value={f.buy} onChange={(x) => setF({ ...f, buy: x })} placeholder="Belum diisi" />
           </Field>
           {seeSell && (

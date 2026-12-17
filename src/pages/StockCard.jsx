@@ -9,6 +9,8 @@ import { ReportButtons } from '../components/Preview'
 import { DeleteButton } from '../components/DeleteButton'
 import { MOVE_LABEL, CATEGORY, ItemModal, StockInModal, StockOutModal, StockInEditModal, StockOutEditModal, BatchPriceModal, canCancelMove, canEditStockIn, cancelStockOut } from '../components/StockModals'
 
+// Barang dari supplier yang dicatat Gudang dan belum ditarik Finance ke nota pembelian
+const moveLabel = (m) => (m.movement_type === 'masuk_pembelian' && !m.ref_table ? 'Pembelian (belum masuk nota)' : MOVE_LABEL[m.movement_type] || m.movement_type)
 const SOURCE_LABEL = { pembelian: 'Pembelian', retur: 'Retur', saldo_awal: 'Stok awal', penyesuaian: 'Penyesuaian', transfer: 'Transfer' }
 
 // Kartu stok: daftar batch + riwayat masuk/keluar dengan saldo berjalan.
@@ -120,7 +122,7 @@ export default function StockCard() {
           subtitle: [CATEGORY[item.category], item.code, item.unit && 'satuan ' + item.unit, 'per ' + tanggal(today())].filter(Boolean).join(' · '),
           columns: [{ label: 'Waktu' }, { label: 'Jenis' }, { label: 'Batch' }, { label: 'Keterangan' }, { label: 'Masuk', type: 'number' }, { label: 'Keluar', type: 'number' }, { label: 'Saldo', type: 'number' }],
           // urut dari yang lama ke yang baru supaya saldo berjalan terbaca seperti buku stok
-          rows: [...rows].reverse().map((m) => [tanggalJam(m.created_at), MOVE_LABEL[m.movement_type] || m.movement_type, m.batch?.batch_code,
+          rows: [...rows].reverse().map((m) => [tanggalJam(m.created_at), moveLabel(m), m.batch?.batch_code,
             (m.notes || '') + (m.cancelled_at ? ' (dibatalkan)' : ''), Number(m.qty) > 0 ? Number(m.qty) : null, Number(m.qty) < 0 ? -Number(m.qty) : null, m.saldo]),
         })} /></div>}
       </div>
@@ -132,7 +134,7 @@ export default function StockCard() {
               {rows.map((m) => (
                 <tr key={m.id} className={m.cancelled_at ? 'inactive' : ''}>
                   <td className="nowrap">{tanggalJam(m.created_at)}</td>
-                  <td>{MOVE_LABEL[m.movement_type] || m.movement_type}</td>
+                  <td>{moveLabel(m)}</td>
                   <td className="nowrap">{m.batch?.batch_code || '–'}</td>
                   <td>
                     {m.work_order_id ? <Link to={'/work-order/' + m.work_order_id}>{m.notes || 'Work order'}</Link> : (m.notes || '')}
