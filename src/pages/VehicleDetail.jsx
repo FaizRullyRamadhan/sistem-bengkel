@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, EST_STATUS } from '../lib/roles'
 import { num, rupiah, tanggal } from '../lib/format'
 import { PageHead, Loading, Empty, Modal, ErrorBox, SpkBadge, StatusBadge } from '../components/ui'
+import { DeleteButton } from '../components/DeleteButton'
 import { VehicleFields, cleanVehicle, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 
 export default function VehicleDetail() {
   const { id } = useParams()
   const { role } = useAuth()
+  const nav = useNavigate()
   const [v, setV] = useState(null)
   const [wos, setWos] = useState([])
   const [ests, setEsts] = useState([])
@@ -34,6 +36,7 @@ export default function VehicleDetail() {
       <PageHead title={<span className="plate plate-lg">{v.plate_number}</span>} sub={[v.brand, v.model, v.year].filter(Boolean).join(' ')}>
         {can(role, 'editEstimates') && !finished && <Link className="btn" to={`/estimasi/baru?vehicle=${v.id}`}>+ Estimasi</Link>}
         {can(role, 'createWorkOrders') && <Link className="btn btn-primary" to={`/work-order/baru?vehicle=${v.id}`}>Kendaraan masuk</Link>}
+        <DeleteButton table="vehicles" id={v.id} onDone={() => nav(v.customer ? `/pelanggan/${v.customer.id}` : '/kendaraan', { replace: true })} />
         {can(role, 'editCustomers') && <button className="btn" onClick={() => setEditing(true)}>Ubah</button>}
       </PageHead>
       <div className="card">

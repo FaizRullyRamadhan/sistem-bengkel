@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, CUSTOMER_TYPE } from '../lib/roles'
 import { PageHead, Loading, Empty } from '../components/ui'
 import { QuickVehicleModal } from '../components/VehicleForm'
 import { CustomerModal } from './Customers'
+import { DeleteButton } from '../components/DeleteButton'
 
 export default function CustomerDetail() {
   const { id } = useParams()
   const { role } = useAuth()
+  const nav = useNavigate()
   const [c, setC] = useState(null)
   const [editing, setEditing] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -25,6 +27,7 @@ export default function CustomerDetail() {
   return (
     <div>
       <PageHead title={c.name} sub={CUSTOMER_TYPE[c.type]}>
+        <DeleteButton table="customers" id={c.id} onDone={() => nav('/pelanggan', { replace: true })} />
         {edit && <button className="btn" onClick={() => setEditing(true)}>Ubah</button>}
       </PageHead>
       <div className="card">

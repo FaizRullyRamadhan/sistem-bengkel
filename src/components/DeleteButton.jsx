@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { supabase, errMsg } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
+import { can } from '../lib/roles'
+import { confirmDialog, alertDialog, useToast } from './ui'
+
+// Jenis data yang bisa dihapus dari aplikasi (dicek juga di database: cek_hapus / hapus_data)
+const KIND = {
+  customers:   { label: 'pelanggan', hint: 'Riwayat servis, estimasi, dan invoice harus tetap tersimpan untuk laporan, jadi pelanggan ini tidak bisa dihapus. Jika ada estimasi yang salah input, hapus dulu estimasinya.' },
+  vehicles:    { label: 'kendaraan', hint: 'Riwayat servis, estimasi, dan invoice harus tetap tersimpan untuk laporan, jadi kendaraan ini tidak bisa dihapus. Jika ada estimasi yang salah input, hapus dulu estimasinya.' },
+  parts:       { label: 'sparepart', hint: 'Sparepart ini sudah dipakai di estimasi atau work order.' },
+  services:    { label: 'jasa', hint: 'Jasa ini sudah dipakai di estimasi, work order, atau invoice.' },
+  suppliers:   { label: 'supplier', hint: 'Supplier ini sudah punya riwayat pembelian.' },
+  stock_items: { label: 'barang', hint: 'Barang ini sudah punya riwayat stok masuk / keluar atau pembelian.' },
+}
+
+function List({ items }) {
+  return (
+    <ul className="delete-list">
+      {items.map((x, i) => (
+        <li key={i}>{x.label}: <b>{x.n}</b>{x.detail && <span className="muted"> ({x.detail})</span>}</li>
+      ))}
+    </ul>
+  )
+}
+
+// Tampilkan peringatan lalu hapus. Mengembalikan 'deleted', 'deactivated', atau null bila dibatalkan.
+export async function deleteWithWarning(table, id, toast) {
+  const kind = KIND[table]
+  const { data: c, error } = await supabase.rpc('cek_hapus', { p_table: table, p_id: id })
+  if (error) { await alertDialog(errMsg(error), { error: true }); return null }
+
+  if (!c.boleh) {
+    const intro = <>
+      <p><b>{c.nama}</b> tidak bisa dihapus karena masih dipakai di:</p>
+      <List items={c.blokir} />
+      <p className="muted">{kind.hint}</p>
+    </>
+    if (c.bisa_nonaktif && c.aktif) {
+      const ok = await confirmDialog(<>{intro}<p>Sebagai gantinya, {kind.label} ini bisa <b>dinonaktifkan</b>: riwayatnya tetap ada, tapi tidak muncul lagi di pilihan.</p></>,
+        { title: `Tidak bisa menghapus ${kind.label}`, ok: 'Nonaktifkan', cancel: 'Tutup' })
+      if (!ok) return null
+      const { error: e2 } = await supabase.from(table).update({ is_active: false }).eq('id', id)
+      if (e2) { await alertDialog(errMsg(e2), { error: true }); return null }
+      toast?.(`${c.nama} dinonaktifkan`)
+      return 'deactivated'
+    }
+    await alertDialog(intro, { title: `Tidak bisa menghapus ${kind.label}` })
+    return null
+  }
+
+  const ok = await confirmDialog(<>
+    <p><b>{c.nama}</b> akan dihapus permanen dan <b>tidak bisa dikembalikan</b>.</p>
+    {c.ikut.length > 0 && <><p>Ikut terhapus:</p><List items={c.ikut} /></>}
+    {c.lepas.length > 0 && <><p>Ikut berubah:</p><List items={c.lepas} /></>}
+    <p>Yakin ingin menghapus?</p>
+  </>, { title: `Hapus ${kind.label}?`, danger: true, ok: 'Ya, hapus permanen' })
+  if (!ok) return null
+
+  const { error: e3 } = await supabase.rpc('hapus_data', { p_table: table, p_id: id })
+  if (e3) { await alertDialog(errMsg(e3), { error: true }); return null }
+  toast?.(`${c.nama} dihapus`)
+  return 'deleted'
+}
+
+// Tombol "Hapus" (hanya tampil untuk Pemilik / Developer).
+// onDone(hasil) dipanggil setelah data dihapus ('deleted') atau dinonaktifkan ('deactivated').
+export function DeleteButton({ table, id, onDone, className = 'btn btn-danger-o', children = 'Hapus' }) {
+  const { role } = useAuth()
+  const toast = useToast()
+  const [busy, setBusy] = useState(false)
+  if (!id || !can(role, 'deleteData')) return null
+  async function run() {
+    setBusy(true)
+    const res = await deleteWithWarning(table, id, toast)
+    setBusy(false)
+    if (res) onDone?.(res)
+  }
+  return (
+    <button type="button" className={className} onClick={run} disabled={busy}>
+      <Trash2 size={15} strokeWidth={1.75} /> {children}
+    </button>
+  )
+}

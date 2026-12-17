@@ -5,6 +5,7 @@ import { can } from '../lib/roles'
 import { likeTerm, rupiah, SECTIONS, sectionLabel } from '../lib/format'
 import { serviceClasses, normClass } from '../components/ItemPickers'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput } from '../components/ui'
+import { DeleteButton } from '../components/DeleteButton'
 
 const EMPTY = { name: '', vehicle_class: '', category: '', section: 'kabin', standard_price: 0, is_active: true }
 
@@ -78,7 +79,7 @@ function ServiceModal({ svc, classes = [], onClose, onSaved }) {
   }
   return (
     <Modal title={svc.id ? 'Ubah jasa' : 'Jasa baru'} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="svc-form" disabled={busy}>Simpan</button></>}>
+      footer={<><DeleteButton table="services" id={svc.id} className="btn btn-danger-o foot-left" onDone={onSaved} /><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="svc-form" disabled={busy}>Simpan</button></>}>
       <form id="svc-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Nama jasa" required><input value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} required /></Field>

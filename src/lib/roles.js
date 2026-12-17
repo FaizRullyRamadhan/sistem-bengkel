@@ -49,6 +49,7 @@ const RULES = {
   viewJasaOmzet:  [P, KB, FI],   // biaya jasa per nopol (modal di laporan laba)
   editJasaOmzet:  [P, KB, FI],
   settings:       [P],
+  deleteData:     [P],               // hapus pelanggan, kendaraan, sparepart, jasa, supplier, barang gudang
   manageUsers:    [DEV],
 }
 
