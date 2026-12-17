@@ -365,7 +365,7 @@ export default function EstimateEditor() {
 
       <div className={'items' + (seePrice ? '' : ' no-price')}>
         <div className="item-head">
-          <span>Keterangan</span><span>No. Part</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
+          <span className="r">No</span><span>Keterangan</span><span>No. Part</span><span className="r">Qty</span>{seePrice && <><span className="r">Harga</span><span className="r">Disc %</span><span className="r">Jumlah</span></>}<span />
         </div>
         {!items.length && <div className="empty">Belum ada baris. {editable && 'Tambah sparepart atau jasa.'}</div>}
         {groups.map((g) => (
@@ -373,6 +373,7 @@ export default function EstimateEditor() {
             <div className="item-group-head"><span>{g.no}. {g.title}</span><span className="muted small">{g.items.length} baris</span></div>
             {g.items.map(({ _idx: idx }, n) => { const it = items[idx]; return (
               <div key={idx} className={'item-row item-' + it.item_type}>
+                <span className="item-no">{n + 1}</span>
                 <div className="item-desc">
                   <span className={'tag tag-' + it.item_type}>{it.item_type === 'sparepart' ? 'Part' : 'Jasa'}</span>
                   {editable ? (

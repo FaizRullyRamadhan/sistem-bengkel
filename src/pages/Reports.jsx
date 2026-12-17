@@ -463,7 +463,7 @@ function Receivables() {
       {!shown.length ? <Empty>Tidak ada invoice yang belum lunas.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>No.</th><th>Ditagihkan ke</th><th>No. Polisi</th><th>Tanggal</th><th>Jatuh tempo</th><th className="r">Umur</th><th className="r">Sisa</th><th>Status</th></tr></thead>
+            <thead><tr><th>No. Invoice</th><th>Ditagihkan ke</th><th>No. Polisi</th><th>Tanggal</th><th>Jatuh tempo</th><th className="r">Umur</th><th className="r">Sisa</th><th>Status</th></tr></thead>
             <tbody>
               {shown.map((r) => (
                 <tr key={r.id}>

@@ -65,7 +65,7 @@ export default function Invoices() {
               return {
                 title: 'Daftar invoice', fileName: `invoice_${today()}`,
                 subtitle: [st ? 'Status ' + st : 'Semua status', t ? `pencarian "${term.trim()}"` : '', `${shown.length} invoice terbaru`, 'per ' + tanggal(today())].filter(Boolean).join(' · '),
-                columns: [{ label: 'No.' }, { label: 'Jenis' }, { label: 'Tanggal', type: 'date' }, { label: 'Jatuh tempo', type: 'date', excelOnly: true }, { label: 'Ditagihkan ke' }, { label: 'No. Polisi' }, { label: 'SPK' },
+                columns: [{ label: 'No. Invoice' }, { label: 'Jenis' }, { label: 'Tanggal', type: 'date' }, { label: 'Jatuh tempo', type: 'date', excelOnly: true }, { label: 'Ditagihkan ke' }, { label: 'No. Polisi' }, { label: 'SPK' },
                   { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money', excelOnly: true }, { label: 'Sisa', type: 'money', excelOnly: true }, { label: 'Status' }],
                 rows: shown.map((r) => [invoiceTitle(r), INV_KIND[r.kind], r.invoice_date, r.due_date, r.bill_to_name, r.plate_number,
                   (r.invoice_work_orders || []).map((x) => x.spk_number).filter(Boolean).join(', '), Number(r.total),
@@ -79,7 +79,7 @@ export default function Invoices() {
           {!rows ? <Loading /> : !shown.length ? <Empty>Belum ada invoice.</Empty> : (
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>No.</th><th>Tanggal</th><th>Ditagihkan ke</th><th>No. Polisi</th><th>SPK</th><th className="r">Total</th><th>Status</th></tr></thead>
+                <thead><tr><th>No. Invoice</th><th>Tanggal</th><th>Ditagihkan ke</th><th>No. Polisi</th><th>SPK</th><th className="r">Total</th><th>Status</th></tr></thead>
                 <tbody>
                   {shown.map((r) => (
                     <tr key={r.id} className={'clickable' + (r.status === 'batal' ? ' inactive' : '')} onClick={() => nav('/invoice/' + r.id)}>

@@ -71,7 +71,7 @@ export default function Purchases() {
           return {
             title: 'Daftar pembelian', fileName: `pembelian_${today()}`,
             subtitle: [sup ? 'Supplier ' + sup : 'Semua supplier', status === 'belum_lunas' ? 'belum lunas' : 'semua status', `${rows.length} nota terbaru`, 'per ' + tanggal(today())].join(' · '),
-            columns: [{ label: 'No.' }, { label: 'No. Nota supplier' }, { label: 'Tanggal', type: 'date' }, { label: 'Supplier' }, { label: 'Bayar' }, { label: 'Jatuh tempo', type: 'date' },
+            columns: [{ label: 'No. Pembelian' }, { label: 'No. Nota supplier' }, { label: 'Tanggal', type: 'date' }, { label: 'Supplier' }, { label: 'Bayar' }, { label: 'Jatuh tempo', type: 'date' },
               { label: 'Total', type: 'money' }, { label: 'Dibayar', type: 'money' }, { label: 'Sisa', type: 'money' }, { label: 'Status' }],
             rows: rows.map((p) => [p.number, p.supplier_invoice_no, p.purchase_date, p.supplier?.name, p.payment_term === 'tempo' ? 'Tempo' : 'Tunai', p.due_date,
               Number(p.total), p.is_cancelled ? null : Number(p.paid_amount), p.is_cancelled ? null : sisa(p), p.is_cancelled ? 'Batal' : PAY_STATUS[payState(p)] || payState(p)]),
@@ -83,7 +83,7 @@ export default function Purchases() {
       {!rows.length ? <Empty>Belum ada pembelian.</Empty> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>No.</th><th>Tanggal</th><th>Supplier</th><th>Bayar</th><th>Jatuh tempo</th><th className="r">Total</th><th className="r">Sisa</th><th>Status</th></tr></thead>
+            <thead><tr><th>No. Pembelian</th><th>Tanggal</th><th>Supplier</th><th>Bayar</th><th>Jatuh tempo</th><th className="r">Total</th><th className="r">Sisa</th><th>Status</th></tr></thead>
             <tbody>
               {rows.map((p) => (
                 <tr key={p.id} className={'clickable' + (p.is_cancelled ? ' inactive' : '')} onClick={() => nav('/pembelian/' + p.id)}>

@@ -190,7 +190,7 @@ export function ReportPreview({ title, subtitle, fileName, columns, rows, totals
         </div>
         {!rows.length ? <Empty>Tidak ada data.</Empty> : (
           <table className="doc-table rep">
-            <thead><tr><th>#</th>{shownCols.map((c) => <th key={c.i} className={c.type === 'money' || c.type === 'number' ? 'r' : ''}>{c.label}</th>)}</tr></thead>
+            <thead><tr><th>No</th>{shownCols.map((c) => <th key={c.i} className={c.type === 'money' || c.type === 'number' ? 'r' : ''}>{c.label}</th>)}</tr></thead>
             <tbody>
               {rows.map((x, n) => {
                 // baris biasa = array nilai; { cells, bold } = baris judul bagian / subtotal (tanpa nomor)

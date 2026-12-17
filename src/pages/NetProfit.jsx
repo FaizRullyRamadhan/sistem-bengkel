@@ -129,7 +129,7 @@ export default function NetProfit() {
 
           <div className="card">
             <h3 className="section-title">Ringkasan {period}</h3>
-            <table className="table">
+            <table className="table no-num">
               <tbody>
                 <tr><td>Omzet</td><td className="r nowrap">{rupiah(data.sum.omzet)}</td></tr>
                 <tr><td className="muted">− Modal sparepart & material (harga beli)</td><td className="r nowrap">{rupiah(data.sum.modal_part)}</td></tr>
