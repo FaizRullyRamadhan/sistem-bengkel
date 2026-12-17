@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { confirmDialog, alertDialog, useToast } from './ui'
+import { confirmDialog, alertDialog, promptDialog, useToast } from './ui'
 
 // Jenis data yang bisa dihapus dari aplikasi (dicek juga di database: cek_hapus / hapus_data)
 const KIND = {
@@ -26,7 +26,7 @@ function List({ items }) {
 }
 
 // Tampilkan peringatan lalu hapus. Mengembalikan 'deleted', 'deactivated', atau null bila dibatalkan.
-export async function deleteWithWarning(table, id, toast) {
+export async function deleteWithWarning(table, id, toast, { canForce = false } = {}) {
   const kind = KIND[table]
   const { data: c, error } = await supabase.rpc('cek_hapus', { p_table: table, p_id: id })
   if (error) { await alertDialog(errMsg(error), { error: true }); return null }
@@ -46,6 +46,11 @@ export async function deleteWithWarning(table, id, toast) {
       toast?.(`${c.nama} dinonaktifkan`)
       return 'deactivated'
     }
+    if (canForce && FORCE.includes(table)) {
+      const go = await confirmDialog(<>{intro}<p>Jika ini data uji coba, akun Developer bisa <b>menghapus paksa</b> {kind.label} ini beserta semua transaksinya.</p></>,
+        { title: `Tidak bisa menghapus ${kind.label}`, ok: 'Hapus paksa…', cancel: 'Tutup', danger: true })
+      return go ? forceDelete(table, id, toast) : null
+    }
     await alertDialog(intro, { title: `Tidak bisa menghapus ${kind.label}` })
     return null
   }
@@ -64,6 +69,33 @@ export async function deleteWithWarning(table, id, toast) {
   return 'deleted'
 }
 
+// Hapus paksa (khusus Developer): kendaraan / pelanggan beserta semua WO, estimasi, invoice,
+// pembayaran, dan barang keluarnya. Stok yang pernah keluar dikembalikan ke gudang.
+const FORCE = ['vehicles', 'customers']
+async function forceDelete(table, id, toast) {
+  const kind = KIND[table]
+  const { data: c, error } = await supabase.rpc('cek_hapus_paksa', { p_table: table, p_id: id })
+  if (error) { await alertDialog(errMsg(error), { error: true }); return null }
+  if (!c.boleh) {
+    await alertDialog(<><p><b>{c.nama}</b> tidak bisa dihapus paksa:</p><List items={c.blokir} /></>, { title: 'Tidak bisa hapus paksa' })
+    return null
+  }
+  const typed = await promptDialog(<>
+    <p className="dialog-msg-error"><b>Hapus paksa hanya untuk data uji coba.</b> Semua data di bawah ini terhapus permanen, laporan keuangan ikut berubah, dan tidak bisa dikembalikan.</p>
+    <p><b>{c.nama}</b> beserta:</p>
+    {c.ikut.length ? <List items={c.ikut} /> : <p className="muted">Tidak ada transaksi terkait.</p>}
+    {c.lepas.length > 0 && <><p>Ikut berubah:</p><List items={c.lepas} /></>}
+    <p>Ketik <b>{c.nama}</b> untuk melanjutkan.</p>
+  </>, { title: `Hapus paksa ${kind.label}?`, label: 'Ketik untuk konfirmasi', placeholder: c.nama, required: true, ok: 'Hapus paksa', danger: true })
+  if (typed == null) return null
+  const norm = (x) => String(x).replace(/\s/g, '').toUpperCase()
+  if (norm(typed) !== norm(c.nama)) { await alertDialog(`Tulisan tidak cocok. Data tidak dihapus.`, { error: true }); return null }
+  const { error: e2 } = await supabase.rpc('hapus_paksa', { p_table: table, p_id: id, p_konfirmasi: typed })
+  if (e2) { await alertDialog(errMsg(e2), { error: true }); return null }
+  toast?.(`${c.nama} dan semua transaksinya dihapus`)
+  return 'deleted'
+}
+
 // Tombol "Hapus" (hanya tampil untuk Pemilik / Developer).
 // onDone(hasil) dipanggil setelah data dihapus ('deleted') atau dinonaktifkan ('deactivated').
 export function DeleteButton({ table, id, onDone, className = 'btn btn-danger-o', children = 'Hapus' }) {
@@ -73,7 +105,7 @@ export function DeleteButton({ table, id, onDone, className = 'btn btn-danger-o'
   if (!id || !can(role, 'deleteData')) return null
   async function run() {
     setBusy(true)
-    const res = await deleteWithWarning(table, id, toast)
+    const res = await deleteWithWarning(table, id, toast, { canForce: can(role, 'forceDelete') })
     setBusy(false)
     if (res) onDone?.(res)
   }
