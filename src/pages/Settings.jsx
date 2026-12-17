@@ -6,7 +6,7 @@ import { PageHead, Field, Modal, ErrorBox, Loading, NumberInput, useToast, confi
 
 export default function Settings() {
   const { role } = useAuth()
-  // Daftar akun pengguna hanya untuk Developer (Pemilik hanya mengatur cabang)
+  // Halaman ini hanya untuk Developer (lihat izin 'settings' di roles.js)
   const manage = can(role, 'manageUsers')
   const [tab, setTab] = useState(manage ? 'users' : 'branch')
   return (
