@@ -89,7 +89,7 @@ export function ItemSearch({ value, onChange, autoFocus, branchId, allowNew = tr
   return (
     <div>
       <input autoFocus={autoFocus} placeholder="Ketik nama atau kode barang…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Barang" />
-      {!term.trim() ? (allowNew && <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setAdding(true)}>+ Barang baru</button>) : <div className="list pick-list">
+      {!term.trim() ? (allowNew && <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={() => setAdding(true)}>+ Barang baru</button>) : <div className="list pick-list no-num">
         {rows.map((p) => (
           <button type="button" key={p.id} className="list-row" onClick={() => onChange(p)}>
             <div className="grow"><CategoryTag category={p.category} /> <strong>{p.name}</strong> <span className="muted small">{p.code}{p.brand ? ' · ' + p.brand : ''}</span></div>
@@ -269,7 +269,7 @@ export function WoSearch({ value, onChange, branchId }) {
   return (
     <div>
       <input placeholder="Ketik no. polisi, no. WO, atau no. SPK…" value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Nopol tujuan" />
-      {term.trim() !== '' && <div className="list pick-list">
+      {term.trim() !== '' && <div className="list pick-list no-num">
         {(rows || []).map((w) => (
           <button type="button" key={w.work_order_id} className="list-row" onClick={() => onChange(w)}>
             <div className="grow">
@@ -365,7 +365,7 @@ export function StockOutModal({ item: initialItem, batch: initialBatch, wo: init
         {item && (
           <Field label="Batch" required>
             {batches === null ? <span className="muted">Memuat batch…</span> : !batches.length ? <span className="warn-text">Stok barang ini kosong. Catat barang masuk dulu.</span> : (
-              <div className="list">
+              <div className="list no-num">
                 {batches.map((b) => (
                   <label key={b.id} className={'list-row' + (batchId === b.id ? ' picked' : '')}>
                     <input type="radio" name="batch" checked={batchId === b.id} onChange={() => setBatchId(b.id)} style={{ width: 'auto' }} />

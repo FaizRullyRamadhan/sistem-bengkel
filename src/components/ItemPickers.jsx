@@ -221,7 +221,7 @@ export function PartPickerModal({ onPick, onClose, onAddQty, existing = [], hist
           </select>
         )}
       </div>
-      <div className="list mt">
+      <div className="list mt no-num">
         {term.trim() && !rows.length && <div className="muted small pad">Tidak ada sparepart {sectionLabel(section).toLowerCase()}{filter ? ' ' + filter : ''} yang cocok di katalog.</div>}
         {rows.map((p) => {
           const it = { item_type: 'sparepart', part_id: p.id }
@@ -297,7 +297,7 @@ export function ServicePickerModal({ onPick, onClose, existing = [], added = 0, 
           </select>
         )}
       </div>
-      <div className="list mt">
+      <div className="list mt no-num">
         {rows.map((s) => (
           <button key={s.id} className="list-row" onClick={() => add({ ...base, service_id: s.id, description: s.name, unit_price: Number(s.standard_price) })}>
             <div className="grow"><strong>{s.name}</strong>{inEst(s.id) && <> <span className="badge badge-nospk">Sudah ada di estimasi</span></>}<div className="muted small">{[s.vehicle_class, s.category].filter(Boolean).join(' · ')}</div></div>

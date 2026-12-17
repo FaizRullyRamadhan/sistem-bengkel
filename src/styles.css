@@ -310,6 +310,35 @@ div.list-row { cursor: default; }
 .list-row > div.grow { min-width: min(200px, 100%); }
 div.list-row:hover { background: none; }
 .inactive { opacity: .55; }
+
+/* ---------- Nomor urut otomatis ----------
+   Setiap .list dan .table diberi nomor urut di kiri (1, 2, 3, …) lewat CSS counter, jadi ikut
+   urutan yang tampil setelah dicari / difilter. Tiap tabel mulai dari 1 lagi (mis. per kategori
+   di work order). Pakai class "no-num" untuk daftar pilihan di pop-up atau tabel ringkasan. */
+.list:not(.no-num) { counter-reset: urut; }
+.list:not(.no-num) > .list-row { counter-increment: urut; }
+.list:not(.no-num) > .list-row::before {
+  content: counter(urut); flex: none; min-width: 2ch; margin-right: -2px; text-align: right;
+  color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums;
+}
+.table:not(.no-num) > tbody { counter-reset: urut; }
+.table:not(.no-num) > thead > tr::before,
+.table:not(.no-num) > tbody > tr::before,
+.table:not(.no-num) > tfoot > tr::before {
+  display: table-cell; width: 1%; white-space: nowrap; text-align: right; vertical-align: middle;
+  padding: 10px 0 10px 16px; border-bottom: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums;
+}
+.table:not(.no-num) > thead > tr::before { content: 'No'; font-size: .75rem; font-weight: 500; background: var(--surface-2); }
+.table:not(.no-num) > tbody > tr::before { counter-increment: urut; content: counter(urut); font-size: .8125rem; }
+.table:not(.no-num) > tfoot > tr::before,
+.table:not(.no-num) > tbody > tr.sub::before,
+.table:not(.no-num) > tbody > tr.detail-row::before { counter-increment: none; content: ''; }
+.table:not(.no-num) > tbody > tr:last-child::before { border-bottom: none; }
+.table:not(.no-num) tr.clickable:hover::before, .table:not(.no-num) tr.sub::before,
+.table:not(.no-num) tr.row-open::before, .table:not(.no-num) tr.detail-row::before { background: var(--surface-2); }
+.table:not(.no-num) tr.row-open::before { border-bottom-color: transparent; }
+.table-sub:not(.no-num) > thead > tr::before, .table-sub:not(.no-num) > tbody > tr::before { padding: 6px 0 6px 10px; }
+.table:not(.no-num) th:first-child, .table:not(.no-num) td:first-child { padding-left: 12px; }
 .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); }
 .card .table-wrap { border: none; box-shadow: none; }
 .table { width: 100%; border-collapse: collapse; font-size: .875rem; }
@@ -482,11 +511,12 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 
 /* ---------- Estimate items ---------- */
 .items { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow); }
-.item-head, .item-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 90px 130px 80px 130px 96px; gap: 8px; align-items: center; padding: 8px 16px; }
+.item-head, .item-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 150px 90px 130px 80px 130px 96px; gap: 8px; align-items: center; padding: 8px 16px; }
 .item-head { background: var(--surface-2); font-size: .75rem; font-weight: 500; color: var(--muted); border-bottom: 1px solid var(--line); }
 .item-row { border-bottom: 1px solid var(--line); }
 .item-row .nego-ask { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.no-price .item-head, .no-price .item-row { grid-template-columns: minmax(0, 1fr) 150px 120px 96px; }
+.no-price .item-head, .no-price .item-row { grid-template-columns: 24px minmax(0, 1fr) 150px 120px 96px; }
+.item-no { text-align: right; color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
 .item-pn { display: flex; flex-direction: column; min-width: 0; }
 .item-pn input { padding: 7px 8px; font-variant-numeric: tabular-nums; }
 .item-pn > span:not(.m-label) { overflow-wrap: anywhere; }
@@ -511,7 +541,8 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 .totals .grand { font-size: 1.125rem; font-weight: 600; border-top: 1px solid var(--line); padding-top: 10px; }
 @media (max-width: 760px) {
   .item-head { display: none; }
-  .item-row { grid-template-columns: 1fr 1fr 1fr; padding: 12px; }
+  .item-row { grid-template-columns: 1fr 1fr 1fr; padding: 12px 12px 12px 36px; position: relative; }
+  .item-row > .item-no { position: absolute; left: 8px; top: 18px; width: 20px; }
   .item-desc { grid-column: 1 / -1; }
   .item-pn { grid-column: 1 / -1; }
   .item-num { text-align: left; }
