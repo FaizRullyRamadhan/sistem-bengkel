@@ -1,3 +1,4 @@
+import { NotaPhotoView } from '../components/NotaPhotos'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
@@ -64,6 +65,9 @@ export default function PurchaseDetail() {
           <span>Jatuh tempo{p.due_date && sisa > 0 && !p.is_cancelled ? (due < 0 ? ` · lewat ${-due} hari` : due === 0 ? ' · hari ini' : ` · ${due} hari lagi`) : ''}</span>
         </div>
       </div>
+
+      <h2 className="section-title">Foto nota</h2>
+      <div className="card"><NotaPhotoView paths={p.photo_paths} /></div>
 
       <h2 className="section-title">Barang</h2>
       <div className="table-wrap">
