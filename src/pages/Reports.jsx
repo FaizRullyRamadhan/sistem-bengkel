@@ -2,28 +2,32 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { WO_STATUS } from '../lib/roles'
+import { WO_STATUS, can } from '../lib/roles'
 import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, daysUntil } from '../lib/finance'
 import { PageHead, Empty, Loading, ErrorBox } from '../components/ui'
 import { CategoryTag, CATEGORY } from '../components/StockModals'
 import { ReportButtons } from '../components/Preview'
 import { invoiceTitle, INV_KIND } from './Invoices'
+import NetProfit from './NetProfit'
 
 const firstOfMonth = () => today().slice(0, 8) + '01'
 
 export default function Reports() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') || 'omzet'
+  const { role } = useAuth()
+  const tabs = [...(can(role, 'viewNetProfit') ? [['laba', 'Laba bersih']] : []), ['omzet', 'Omzet & laba'], ['piutang', 'Piutang'], ['hutang', 'Hutang supplier'], ['stok', 'Stok']]
+  const tab = tabs.some(([k]) => k === params.get('tab')) ? params.get('tab') : 'omzet'
   return (
     <div>
       <PageHead title="Laporan" sub="Omzet & laba per kendaraan, piutang, hutang supplier, dan stok gudang" />
       <div className="seg">
-        {[['omzet', 'Omzet & laba'], ['piutang', 'Piutang'], ['hutang', 'Hutang supplier'], ['stok', 'Stok']].map(([k, l]) => (
+        {tabs.map(([k, l]) => (
           <button key={k} className={tab === k ? 'on' : ''} onClick={() => setParams({ tab: k })}>{l}</button>
         ))}
       </div>
       <div className="mt">
+        {tab === 'laba' && <NetProfit />}
         {tab === 'omzet' && <Revenue />}
         {tab === 'piutang' && <Receivables />}
         {tab === 'hutang' && <Payables />}
