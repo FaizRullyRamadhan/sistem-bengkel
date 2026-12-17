@@ -468,7 +468,12 @@ export function StockOutEditModal({ moveId, branchId, onClose, onSaved }) {
         <ErrorBox error={error} />
         {!m ? (!error && <span className="muted">Memuat…</span>) : (
           <>
-            <p><strong>{m.item?.name}</strong> <span className="muted small">· {MOVE_LABEL[m.movement_type]} · batch {m.batch?.batch_code || '–'}</span></p>
+            <p><strong>{m.item?.name}</strong> <span className="muted small">· batch {m.batch?.batch_code || '–'}</span></p>
+            <Field label="Jenis" required hint={f.type === 'masuk_pembelian' && m.movement_type !== 'masuk_pembelian' ? 'Setelah disimpan, barang ini muncul di daftar tarikan Finance di menu Pembelian. Stok tidak berubah.' : null}>
+              <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
+                {IN_TYPES.map((t) => <option key={t} value={t}>{IN_LABEL[t] || MOVE_LABEL[t]}</option>)}
+              </select>
+            </Field>
             {isWo && <Field label="Nopol tujuan" required><WoSearch value={wo} onChange={setWo} branchId={branchId} /></Field>}
             <div className="grid-2">
               <Field label={`Jumlah (${unit})`} required hint={`Maksimal ${num(max)} (sisa batch + jumlah ini)`}>
@@ -490,12 +495,12 @@ export function StockOutEditModal({ moveId, branchId, onClose, onSaved }) {
   )
 }
 
-// Ubah barang masuk (stok awal / retur / penyesuaian) yang salah input.
+// Ubah barang masuk (dari supplier / stok awal / retur / penyesuaian) yang salah input, termasuk jenisnya.
 // Jumlah tidak boleh kurang dari yang sudah keluar dari batch itu.
 export function StockInEditModal({ moveId, onClose, onSaved }) {
   const toast = useToast()
   const [m, setM] = useState(null)
-  const [f, setF] = useState({ qty: '', notes: '' })
+  const [f, setF] = useState({ qty: '', notes: '', type: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
@@ -507,7 +512,7 @@ export function StockInEditModal({ moveId, onClose, onSaved }) {
         if (!alive) return
         if (error) { setError(errMsg(error)); return }
         setM(data)
-        setF({ qty: Number(data.qty), notes: data.notes || '' })
+        setF({ qty: Number(data.qty), notes: data.notes || '', type: data.movement_type })
       })
     return () => { alive = false }
   }, [moveId])
@@ -516,7 +521,7 @@ export function StockInEditModal({ moveId, onClose, onSaved }) {
   async function save(e) {
     e.preventDefault()
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('update_stock_in', { p_movement: m.id, p_qty: Number(f.qty), p_notes: f.notes || null })
+    const { error } = await supabase.rpc('update_stock_in', { p_movement: m.id, p_qty: Number(f.qty), p_notes: f.notes || null, p_type: f.type || null })
     setBusy(false)
     if (error) { setError(errMsg(error)); return }
     toast(`${m.item?.name}: barang masuk diubah`)
@@ -530,7 +535,12 @@ export function StockInEditModal({ moveId, onClose, onSaved }) {
         <ErrorBox error={error} />
         {!m ? (!error && <span className="muted">Memuat…</span>) : (
           <>
-            <p><strong>{m.item?.name}</strong> <span className="muted small">· {MOVE_LABEL[m.movement_type]} · batch {m.batch?.batch_code || '–'}</span></p>
+            <p><strong>{m.item?.name}</strong> <span className="muted small">· batch {m.batch?.batch_code || '–'}</span></p>
+            <Field label="Jenis" required hint={f.type === 'masuk_pembelian' && m.movement_type !== 'masuk_pembelian' ? 'Setelah disimpan, barang ini muncul di daftar tarikan Finance di menu Pembelian. Stok tidak berubah.' : null}>
+              <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
+                {IN_TYPES.map((t) => <option key={t} value={t}>{IN_LABEL[t] || MOVE_LABEL[t]}</option>)}
+              </select>
+            </Field>
             <Field label={`Jumlah masuk (${m.item?.unit || ''})`} required hint={used > 0 ? `Sudah keluar ${num(used)}, jadi minimal ${num(used)}` : null}>
               <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min={used > 0 ? used : '0.01'} required autoFocus />
             </Field>
