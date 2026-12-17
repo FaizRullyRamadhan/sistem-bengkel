@@ -46,6 +46,7 @@ export function Modal({ title, onClose, children, footer, wide, size, className 
 //   if (!(await confirmDialog('Hapus data ini?', { danger: true, ok: 'Hapus' }))) return
 //   const alasan = await promptDialog('Alasan pembatalan', { label: 'Alasan' })  // null = dibatalkan
 //   await alertDialog('Gagal menyimpan')
+//   Opsi alt: 'Label' menambah tombol ketiga; confirmDialog lalu mengembalikan 'alt' bila tombol itu dipilih.
 let showDialog = null
 
 export function confirmDialog(message, opts = {}) {
@@ -90,6 +91,7 @@ function DialogBox({ d, done }) {
   return (
     <Modal title={title} size="sm" className="dialog-backdrop" onClose={cancel}
       footer={<>
+        {d.alt && <button type="button" className={'btn foot-left ' + (d.altDanger ? 'btn-danger-o' : '')} onClick={() => done('alt')}>{d.alt}</button>}
         {d.kind !== 'alert' && <button type="button" className="btn" onClick={cancel}>{d.cancel || 'Batal'}</button>}
         <button ref={okRef} className={'btn ' + (d.danger ? 'btn-danger' : 'btn-primary')} form="dialog-form">{okLabel}</button>
       </>}>
