@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
 import { rupiah } from '../lib/format'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
+import { DeleteButton } from '../components/DeleteButton'
 
 const EMPTY = { name: '', contact_person: '', phone: '', address: '', payment_term_days: 0, notes: '', is_active: true }
 
@@ -92,7 +93,7 @@ export function SupplierModal({ supplier, onClose, onSaved }) {
 
   return (
     <Modal title={isNew ? 'Supplier baru' : 'Ubah supplier'} onClose={onClose}
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="supplier-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
+      footer={<><DeleteButton table="suppliers" id={supplier.id} className="btn btn-danger-o foot-left" onDone={() => onSaved(null)} /><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="supplier-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
       <form id="supplier-form" onSubmit={save}>
         <ErrorBox error={error} />
         <Field label="Nama supplier" required><input value={s.name} onChange={up('name')} required autoFocus /></Field>

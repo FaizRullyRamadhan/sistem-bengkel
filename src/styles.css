@@ -521,6 +521,11 @@ button.stat:hover, a.stat:hover { background: var(--surface-2); }
 .dialog-msg { white-space: pre-line; line-height: 1.55; }
 .dialog-msg + .field { margin-top: 16px; }
 .dialog-msg-error { color: var(--danger); }
+.dialog-msg p { margin: 0 0 8px; }
+.dialog-msg p:last-child { margin-bottom: 0; }
+.delete-list { margin: 0 0 10px; padding-left: 20px; white-space: normal; }
+.delete-list li { margin: 2px 0; }
+.modal-foot .foot-left { margin-right: auto; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px) scale(.99); } }
 @media (max-width: 640px) {

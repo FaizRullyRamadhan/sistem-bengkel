@@ -6,6 +6,7 @@ import { can } from '../lib/roles'
 import { num, rupiah, tanggal, tanggalJam, today } from '../lib/format'
 import { PageHead, Empty, Loading, useToast } from '../components/ui'
 import { ReportButtons } from '../components/Preview'
+import { DeleteButton } from '../components/DeleteButton'
 import { MOVE_LABEL, CATEGORY, ItemModal, StockInModal, StockOutModal, StockInEditModal, StockOutEditModal, BatchPriceModal, canCancelMove, canEditStockIn, cancelStockOut } from '../components/StockModals'
 
 const SOURCE_LABEL = { pembelian: 'Pembelian', retur: 'Retur', saldo_awal: 'Stok awal', penyesuaian: 'Penyesuaian', transfer: 'Transfer' }
@@ -67,6 +68,7 @@ export default function StockCard() {
       <p className="small"><Link to="/stok">← Gudang</Link></p>
       <PageHead title={<>{item.name}{!item.is_active && <span className="muted"> (nonaktif)</span>}</>}
         sub={[CATEGORY[item.category], item.code, item.brand, item.notes].filter(Boolean).join(' · ')}>
+        <DeleteButton table="stock_items" id={item.id} onDone={(r) => (r === 'deleted' ? nav('/stok', { replace: true }) : load())} />
         {edit && <button className="btn" onClick={() => setModal({ type: 'edit' })}>Ubah barang</button>}
         {move && <button className="btn" onClick={() => setModal({ type: 'out' })}>− Barang keluar</button>}
         {move && <button className="btn btn-primary" onClick={() => setModal({ type: 'in' })}>+ Barang masuk</button>}

@@ -5,6 +5,7 @@ import { can } from '../lib/roles'
 import { likeTerm, rupiah, SECTIONS, sectionLabel, TRUCK_SIZES, isTruckSize } from '../lib/format'
 import { vehicleMakes, PartMakeField, partMakeFits, partMakeError } from '../components/ItemPickers'
 import { PageHead, Modal, Field, ErrorBox, Empty, Loading, NumberInput, useToast } from '../components/ui'
+import { DeleteButton } from '../components/DeleteButton'
 
 const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_stock: 0, compatibility: '', vehicle_make: '', ref_sell_price: '', section: 'kabin', is_active: true }
 
@@ -123,7 +124,7 @@ function PartModal({ part, categories, makes, onClose, onSaved }) {
 
   return (
     <Modal title={isNew ? 'Sparepart baru' : 'Ubah sparepart'} onClose={onClose} wide
-      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="part-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
+      footer={<><DeleteButton table="parts" id={part.id} className="btn btn-danger-o foot-left" onDone={onSaved} /><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="part-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></>}>
       <form id="part-form" onSubmit={save}>
         <ErrorBox error={error} />
         <div className="grid-2">
