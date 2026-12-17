@@ -21,6 +21,7 @@ import EstimateEditor from './pages/EstimateEditor'
 import Settings from './pages/Settings'
 import Stock from './pages/Stock'
 import StockCard from './pages/StockCard'
+import StockOutHistory from './pages/StockOutHistory'
 import Suppliers from './pages/Suppliers'
 import Purchases from './pages/Purchases'
 import PurchaseNew from './pages/PurchaseNew'
@@ -68,6 +69,7 @@ function Gate() {
         <Route path="kendaraan/:id" element={<VehicleDetail />} />
         <Route path="sparepart" element={<Parts />} />
         <Route path="stok" element={guard('viewStock', <Stock />)} />
+        <Route path="stok/keluar" element={guard('viewStock', <StockOutHistory />)} />
         <Route path="stok/:id" element={guard('viewStock', <StockCard />)} />
         <Route path="supplier" element={guard('viewSuppliers', <Suppliers />)} />
         <Route path="pembelian" element={guard('viewPurchases', <Purchases />)} />

@@ -61,6 +61,7 @@ export default function Stock() {
   return (
     <div>
       <PageHead title="Gudang" sub={"Stok sparepart & material. Setiap barang masuk menjadi batch dengan harga beli" + (can(role, "viewSellPrice") ? " & jual" : "") + " sendiri."}>
+        <Link className="btn" to="/stok/keluar">Riwayat barang keluar</Link>
         {move && <button className="btn" onClick={() => setModal('new')}>+ Barang baru</button>}
         {move && <button className="btn" onClick={() => setModal('out')}>− Barang keluar</button>}
         {move && <button className="btn btn-primary" onClick={() => setModal('in')}>+ Barang masuk</button>}
