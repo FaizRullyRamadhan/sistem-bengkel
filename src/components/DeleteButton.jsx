@@ -37,16 +37,19 @@ export async function deleteWithWarning(table, id, toast, { canForce = false } =
       <List items={c.blokir} />
       <p className="muted">{kind.hint}</p>
     </>
+    const force = canForce && FORCE.includes(table)
     if (c.bisa_nonaktif && c.aktif) {
-      const ok = await confirmDialog(<>{intro}<p>Sebagai gantinya, {kind.label} ini bisa <b>dinonaktifkan</b>: riwayatnya tetap ada, tapi tidak muncul lagi di pilihan.</p></>,
-        { title: `Tidak bisa menghapus ${kind.label}`, ok: 'Nonaktifkan', cancel: 'Tutup' })
+      const ok = await confirmDialog(<>{intro}<p>Sebagai gantinya, {kind.label} ini bisa <b>dinonaktifkan</b>: riwayatnya tetap ada, tapi tidak muncul lagi di pilihan.</p>
+        {force && <p>Jika ini data uji coba, akun Developer bisa <b>menghapus paksa</b>.</p>}</>,
+        { title: `Tidak bisa menghapus ${kind.label}`, ok: 'Nonaktifkan', cancel: 'Tutup', ...(force ? { alt: 'Hapus paksa…', altDanger: true } : {}) })
+      if (ok === 'alt') return forceDelete(table, id, toast)
       if (!ok) return null
       const { error: e2 } = await supabase.from(table).update({ is_active: false }).eq('id', id)
       if (e2) { await alertDialog(errMsg(e2), { error: true }); return null }
       toast?.(`${c.nama} dinonaktifkan`)
       return 'deactivated'
     }
-    if (canForce && FORCE.includes(table)) {
+    if (force) {
       const go = await confirmDialog(<>{intro}<p>Jika ini data uji coba, akun Developer bisa <b>menghapus paksa</b> {kind.label} ini beserta semua transaksinya.</p></>,
         { title: `Tidak bisa menghapus ${kind.label}`, ok: 'Hapus paksa…', cancel: 'Tutup', danger: true })
       return go ? forceDelete(table, id, toast) : null
@@ -69,30 +72,34 @@ export async function deleteWithWarning(table, id, toast, { canForce = false } =
   return 'deleted'
 }
 
-// Hapus paksa (khusus Developer): kendaraan / pelanggan beserta semua WO, estimasi, invoice,
-// pembayaran, dan barang keluarnya. Stok yang pernah keluar dikembalikan ke gudang.
-const FORCE = ['vehicles', 'customers']
+// Hapus paksa (khusus Developer, untuk data uji coba):
+// - kendaraan / pelanggan beserta semua WO, estimasi, invoice, pembayaran, dan barang keluarnya
+//   (stok yang pernah keluar dikembalikan ke gudang) -> cek_hapus_paksa / hapus_paksa
+// - barang gudang, sparepart, jasa, supplier beserta riwayat stok & pembeliannya; baris di
+//   estimasi / WO / invoice tetap ada -> cek_hapus_paksa_master / hapus_paksa_master
+const FORCE = ['vehicles', 'customers', 'stock_items', 'parts', 'services', 'suppliers']
+const FORCE_RPC = (table) => (['vehicles', 'customers'].includes(table) ? 'hapus_paksa' : 'hapus_paksa_master')
 async function forceDelete(table, id, toast) {
   const kind = KIND[table]
-  const { data: c, error } = await supabase.rpc('cek_hapus_paksa', { p_table: table, p_id: id })
+  const { data: c, error } = await supabase.rpc('cek_' + FORCE_RPC(table), { p_table: table, p_id: id })
   if (error) { await alertDialog(errMsg(error), { error: true }); return null }
   if (!c.boleh) {
     await alertDialog(<><p><b>{c.nama}</b> tidak bisa dihapus paksa:</p><List items={c.blokir} /></>, { title: 'Tidak bisa hapus paksa' })
     return null
   }
   const typed = await promptDialog(<>
-    <p className="dialog-msg-error"><b>Hapus paksa hanya untuk data uji coba.</b> Semua data di bawah ini terhapus permanen, laporan keuangan ikut berubah, dan tidak bisa dikembalikan.</p>
+    <p className="dialog-msg-error"><b>Hapus paksa hanya untuk data uji coba.</b> Semua data di bawah ini terhapus permanen dan tidak bisa dikembalikan. Laporan (stok, pembelian, laba) bisa ikut berubah.</p>
     <p><b>{c.nama}</b> beserta:</p>
-    {c.ikut.length ? <List items={c.ikut} /> : <p className="muted">Tidak ada transaksi terkait.</p>}
+    {c.ikut.length ? <List items={c.ikut} /> : <p className="muted">Tidak ada data lain yang ikut terhapus.</p>}
     {c.lepas.length > 0 && <><p>Ikut berubah:</p><List items={c.lepas} /></>}
     <p>Ketik <b>{c.nama}</b> untuk melanjutkan.</p>
   </>, { title: `Hapus paksa ${kind.label}?`, label: 'Ketik untuk konfirmasi', placeholder: c.nama, required: true, ok: 'Hapus paksa', danger: true })
   if (typed == null) return null
   const norm = (x) => String(x).replace(/\s/g, '').toUpperCase()
   if (norm(typed) !== norm(c.nama)) { await alertDialog(`Tulisan tidak cocok. Data tidak dihapus.`, { error: true }); return null }
-  const { error: e2 } = await supabase.rpc('hapus_paksa', { p_table: table, p_id: id, p_konfirmasi: typed })
+  const { error: e2 } = await supabase.rpc(FORCE_RPC(table), { p_table: table, p_id: id, p_konfirmasi: typed })
   if (e2) { await alertDialog(errMsg(e2), { error: true }); return null }
-  toast?.(`${c.nama} dan semua transaksinya dihapus`)
+  toast?.(`${c.nama} dihapus paksa`)
   return 'deleted'
 }
 
