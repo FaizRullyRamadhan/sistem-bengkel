@@ -50,6 +50,7 @@ const RULES = {
   editJasaOmzet:  [P, KB, FI],
   settings:       [P],
   deleteData:     [P],               // hapus pelanggan, kendaraan, sparepart, jasa, supplier, barang gudang
+  forceDelete:    [DEV],             // hapus paksa kendaraan / pelanggan beserta transaksinya (data uji coba)
   manageUsers:    [DEV],
 }
 
