@@ -88,6 +88,40 @@ select {
   background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236e6e76' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
 }
 select:disabled { background-color: var(--surface-2); }
+input[list], input[data-list] {
+  padding-right: 32px;
+  background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%236e6e76' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center;
+}
+input[list]:disabled, input[data-list]:disabled { background-color: var(--surface-2); }
+
+/* ---------- Daftar pilihan (Dropdown.jsx) ---------- */
+.dd-pop {
+  position: fixed; z-index: 300; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-float);
+  overflow: hidden; animation: dd-in .14s var(--ease); transform-origin: top center;
+}
+.dd-pop.dd-up { transform-origin: bottom center; animation-name: dd-in-up; }
+@keyframes dd-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+@keyframes dd-in-up { from { opacity: 0; transform: translateY(4px) scale(.98); } }
+.dd-list { list-style: none; margin: 0; padding: 4px; overflow-y: auto; overscroll-behavior: contain; }
+.dd-opt {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--r-sm);
+  cursor: pointer; line-height: 1.35; color: var(--ink);
+}
+.dd-opt[data-active] { background: var(--surface-2); }
+.dd-opt.is-sel { font-weight: 600; }
+.dd-opt.is-sel[data-active] { background: var(--accent-soft); }
+.dd-opt.is-ph { color: var(--muted); }
+.dd-opt.is-dis { color: #a8a8ae; cursor: default; }
+.dd-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.dd-check { flex: none; color: var(--accent-ink); }
+.dd-group { padding: 10px 10px 4px; font-size: .75rem; font-weight: 500; color: var(--muted); }
+.dd-group:first-child { padding-top: 6px; }
+.dd-query { padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: .8125rem; color: var(--muted); background: var(--surface-2); }
+.dd-query b { color: var(--ink); }
+.dd-empty { padding: 10px; color: var(--muted); font-size: .8125rem; }
+@media (max-width: 860px) { .dd-opt { min-height: 44px; font-size: 16px; } }
+@media (prefers-reduced-motion: reduce) { .dd-pop { animation: none; } }
 
 /* ---------- Buttons ---------- */
 .btn {

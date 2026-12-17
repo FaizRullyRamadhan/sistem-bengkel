@@ -3,6 +3,7 @@ import { isConfigured } from './lib/supabase'
 import { AuthProvider, useAuth } from './lib/auth'
 import { can } from './lib/roles'
 import { ToastProvider, DialogHost, Loading } from './components/ui'
+import { DropdownHost } from './components/Dropdown'
 import Layout from './components/Layout'
 import Login from './pages/Login'
 import NoAccess from './pages/NoAccess'
@@ -40,6 +41,7 @@ export default function App() {
       <ToastProvider>
         <Gate />
         <DialogHost />
+        <DropdownHost />
       </ToastProvider>
     </AuthProvider>
   )
