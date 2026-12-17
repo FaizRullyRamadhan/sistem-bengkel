@@ -21,24 +21,16 @@ export default function Expenses() {
   const toast = useToast()
   const [month, setMonth] = useState(thisMonth())
   const [rows, setRows] = useState(null)
-  const [recurring, setRecurring] = useState([])
   const [error, setError] = useState('')
   const [modal, setModal] = useState(null)   // { entry? }
-  const [rModal, setRModal] = useState(null) // { entry? }
-  const [showRec, setShowRec] = useState(false)
-  const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
     setError('')
-    const [e, r] = await Promise.all([
-      supabase.from('operating_expenses').select(EXP_SELECT).eq('branch_id', branch.id)
-        .gte('expense_date', monthStart(month)).lte('expense_date', monthEnd(month))
-        .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
-      supabase.from('recurring_expenses').select('*').eq('branch_id', branch.id).order('day_of_month').order('category'),
-    ])
-    if (e.error || r.error) setError(errMsg(e.error || r.error))
+    const e = await supabase.from('operating_expenses').select(EXP_SELECT).eq('branch_id', branch.id)
+      .gte('expense_date', monthStart(month)).lte('expense_date', monthEnd(month))
+      .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000)
+    if (e.error) setError(errMsg(e.error))
     setRows(e.data || [])
-    setRecurring(r.data || [])
   }, [branch.id, month])
   useEffect(() => { setRows(null); load() }, [load])
 
@@ -47,17 +39,6 @@ export default function Expenses() {
   const byCat = {}
   for (const r of list) byCat[r.category] = (byCat[r.category] || 0) + Number(r.amount)
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1])
-  const done = new Set(list.filter((r) => r.recurring_id).map((r) => r.recurring_id))
-  const pending = recurring.filter((r) => r.is_active && !done.has(r.id))
-
-  async function fillRecurring() {
-    setBusy(true)
-    const { data, error } = await supabase.rpc('fill_recurring_expenses', { p_branch: branch.id, p_month: monthStart(month) })
-    setBusy(false)
-    if (error) return toast(errMsg(error), 'error')
-    toast(data ? `${data} biaya rutin dicatat untuk ${monthName(month)}` : 'Semua biaya rutin bulan ini sudah tercatat')
-    load()
-  }
 
   async function remove(r) {
     if (!(await confirmDialog(`Hapus biaya ${r.category}${r.description ? ' (' + r.description + ')' : ''} sebesar ${rupiah(r.amount)} tanggal ${tanggal(r.expense_date)}?`,
@@ -68,7 +49,7 @@ export default function Expenses() {
     load()
   }
 
-  const saved = () => { setModal(null); setRModal(null); load() }
+  const saved = () => { setModal(null); load() }
 
   return (
     <div>
@@ -89,13 +70,6 @@ export default function Expenses() {
       </div>
       <ErrorBox error={error} />
 
-      {pending.length > 0 && (
-        <div className="alert alert-info row gap wrap">
-          <span className="grow">{pending.length} biaya rutin belum dicatat untuk {monthName(month)} ({pending.slice(0, 4).map((r) => r.category).join(', ')}{pending.length > 4 ? ', …' : ''}, total {rupiah(pending.reduce((s, r) => s + Number(r.amount), 0))}).</span>
-          <button className="btn btn-sm btn-primary" disabled={busy} onClick={fillRecurring}>{busy ? 'Mencatat…' : 'Catat biaya rutin'}</button>
-        </div>
-      )}
-
       {!rows ? <Loading /> : (
         <>
           <div className="stat-row stat-row-3">
@@ -113,7 +87,7 @@ export default function Expenses() {
                   {list.map((r) => (
                     <tr key={r.id}>
                       <td className="nowrap">{tanggal(r.expense_date)}<div className="small muted">{r.creator_name || ''}</div></td>
-                      <td>{r.category}{r.recurring_id && <div className="small muted">biaya rutin</div>}</td>
+                      <td>{r.category}</td>
                       <td>{r.description || <span className="muted">–</span>}</td>
                       <td className="r nowrap"><b>{rupiah(r.amount)}</b></td>
                       <td className="r nowrap">
@@ -129,35 +103,7 @@ export default function Expenses() {
         </>
       )}
 
-      <div className="section-head tight mt">
-        <h3 className="section-title">Biaya rutin ({recurring.filter((r) => r.is_active).length} aktif)</h3>
-        <div className="row gap">
-          <button className="btn btn-sm" onClick={() => setShowRec(!showRec)}>{showRec ? 'Sembunyikan' : 'Lihat daftar'}</button>
-          <button className="btn btn-sm" onClick={() => { setShowRec(true); setRModal({}) }}>+ Biaya rutin</button>
-        </div>
-      </div>
-      <p className="small muted">Biaya yang sama tiap bulan, misalnya sewa atau gaji tetap. Tekan <b>Catat biaya rutin</b> sekali per bulan untuk menyalinnya ke bulan itu; jumlahnya masih bisa diubah setelah dicatat (mis. listrik).</p>
-      {showRec && (!recurring.length ? <Empty>Belum ada biaya rutin.</Empty> : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Tiap tanggal</th><th>Kategori</th><th>Keterangan</th><th className="r">Jumlah</th><th /></tr></thead>
-            <tbody>
-              {recurring.map((r) => (
-                <tr key={r.id} className={r.is_active ? '' : 'muted'}>
-                  <td className="nowrap">{r.day_of_month}{!r.is_active && <div className="small">tidak aktif</div>}</td>
-                  <td>{r.category}</td>
-                  <td>{r.description || <span className="muted">–</span>}</td>
-                  <td className="r nowrap">{rupiah(r.amount)}</td>
-                  <td className="r nowrap"><button className="btn btn-sm" onClick={() => setRModal({ entry: r })}>Ubah</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
-
       {modal && <ExpenseModal entry={modal.entry} month={month} branchId={branch.id} onClose={() => setModal(null)} onSaved={saved} />}
-      {rModal && <RecurringModal entry={rModal.entry} branchId={branch.id} onClose={() => setRModal(null)} onSaved={saved} />}
     </div>
   )
 }
@@ -166,10 +112,8 @@ export default function Expenses() {
 function CategoryInput({ value, onChange, branchId }) {
   const [used, setUsed] = useState([])
   useEffect(() => {
-    Promise.all([
-      supabase.from('operating_expenses').select('category').eq('branch_id', branchId).order('expense_date', { ascending: false }).limit(2000),
-      supabase.from('recurring_expenses').select('category').eq('branch_id', branchId),
-    ]).then(([e, r]) => setUsed([...new Set([...(r.data || []), ...(e.data || [])].map((x) => x.category.trim()))].sort((a, b) => a.localeCompare(b, 'id'))))
+    supabase.from('operating_expenses').select('category').eq('branch_id', branchId).order('expense_date', { ascending: false }).limit(2000)
+      .then(({ data }) => setUsed([...new Set((data || []).map((x) => x.category.trim()))].sort((a, b) => a.localeCompare(b, 'id'))))
   }, [branchId])
   return (
     <>
@@ -221,65 +165,6 @@ function ExpenseModal({ entry, month, branchId, onClose, onSaved }) {
         </div>
         <Field label="Jumlah (Rp)" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} step={1} min="1" required /></Field>
         <Field label="Keterangan"><input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Opsional, mis. token listrik bulan Desember" /></Field>
-      </form>
-    </Modal>
-  )
-}
-
-function RecurringModal({ entry, branchId, onClose, onSaved }) {
-  const toast = useToast()
-  const [f, setF] = useState(entry
-    ? { category: entry.category, amount: Number(entry.amount), day_of_month: entry.day_of_month, description: entry.description || '', is_active: entry.is_active }
-    : { category: '', amount: '', day_of_month: 1, description: '', is_active: true })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  async function save(e) {
-    e?.preventDefault()
-    const form = document.getElementById('recurring-form')
-    if (form && !form.reportValidity()) return
-    if (!(Number(f.amount) > 0)) return setError('Jumlah harus lebih dari 0.')
-    setBusy(true); setError('')
-    const row = { category: f.category.trim(), amount: Math.round(Number(f.amount)), day_of_month: Number(f.day_of_month) || 1,
-      description: f.description.trim() || null, is_active: f.is_active }
-    const { error } = entry
-      ? await supabase.from('recurring_expenses').update(row).eq('id', entry.id)
-      : await supabase.from('recurring_expenses').insert({ ...row, branch_id: branchId })
-    setBusy(false)
-    if (error) return setError(errMsg(error))
-    toast(entry ? 'Biaya rutin diperbarui' : 'Biaya rutin ditambahkan')
-    onSaved()
-  }
-
-  async function remove() {
-    if (!(await confirmDialog(`Hapus biaya rutin ${entry.category}? Biaya yang sudah tercatat di bulan-bulan sebelumnya tidak ikut terhapus.`,
-      { title: 'Hapus biaya rutin', ok: 'Hapus', danger: true }))) return
-    const { error } = await supabase.from('recurring_expenses').delete().eq('id', entry.id)
-    if (error) return setError(errMsg(error))
-    toast('Biaya rutin dihapus')
-    onSaved()
-  }
-
-  return (
-    <Modal title={entry ? 'Ubah biaya rutin' : 'Tambah biaya rutin'} onClose={onClose}
-      footer={<>
-        {entry && <button type="button" className="btn btn-danger-o" onClick={remove}>Hapus</button>}
-        <button type="button" className="btn" onClick={onClose}>Batal</button>
-        <button className="btn btn-primary" form="recurring-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button>
-      </>}>
-      <form id="recurring-form" onSubmit={save}>
-        <ErrorBox error={error} />
-        <div className="grid-2">
-          <Field label="Kategori" required><CategoryInput value={f.category} onChange={(v) => setF({ ...f, category: v })} branchId={branchId} /></Field>
-          <Field label="Tiap tanggal" hint="1–31. Bulan yang lebih pendek memakai tanggal terakhir." required>
-            <NumberInput value={f.day_of_month} onChange={(v) => setF({ ...f, day_of_month: v })} step={1} min="1" max="31" required />
-          </Field>
-        </div>
-        <Field label="Jumlah per bulan (Rp)" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} step={1} min="1" required /></Field>
-        <Field label="Keterangan"><input value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Opsional, mis. sewa ruko" /></Field>
-        {entry && (
-          <label className="row gap small"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Aktif (ikut dicatat tiap bulan)</label>
-        )}
       </form>
     </Modal>
   )
