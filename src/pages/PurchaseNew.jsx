@@ -26,6 +26,8 @@ export default function PurchaseNew() {
   const [orig, setOrig] = useState(isEdit ? null : {})
   const autoDue = useRef(!isEdit) // jatuh tempo dihitung ulang dari termin supplier
   const seePay = !isEdit || can(role, 'viewPurchasePayments')
+  // Gudang hanya mengisi harga beli. Harga jual tidak tampil; nilainya tetap ikut dari batch terakhir / data lama.
+  const seeSell = can(role, 'viewSellPrice')
   const [suppliers, setSuppliers] = useState([])
   const [banks, setBanks] = useState([])
   const [h, setH] = useState({
@@ -184,7 +186,7 @@ export default function PurchaseNew() {
         {items.length > 0 && (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Barang</th><th>Satuan</th><th className="r">Jumlah</th><th className="r">Harga beli / satuan</th><th className="r">Harga jual / satuan</th><th className="r">Subtotal</th><th /></tr></thead>
+              <thead><tr><th>Barang</th><th>Satuan</th><th className="r">Jumlah</th><th className="r">Harga beli / satuan</th>{seeSell && <th className="r">Harga jual / satuan</th>}<th className="r">Subtotal</th><th /></tr></thead>
               <tbody>
                 {items.map((x) => (
                   <tr key={x.key}>
@@ -192,7 +194,7 @@ export default function PurchaseNew() {
                     <td><input className="unit-in" value={x.unit} onChange={(e) => upItem(x.key, { unit: e.target.value })} list="unit-options" placeholder="pcs" required aria-label="Satuan" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.qty} onChange={(v) => upItem(x.key, { qty: v })} min={x.used > 0 ? x.used : '0.01'} required aria-label="Jumlah" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, { buy_price: v })} required aria-label="Harga beli" /></td>
-                    <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required aria-label="Harga jual" /></td>
+                    {seeSell && <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required aria-label="Harga jual" /></td>}
                     <td className="r nowrap">{rupiah(Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)))}</td>
                     <td className="r">{x.used > 0
                       ? <span className="muted small" title="Barang dari baris ini sudah keluar, jadi barisnya tidak bisa dihapus">–</span>
@@ -212,7 +214,7 @@ export default function PurchaseNew() {
         ) : (
           <button type="button" className="btn mt" onClick={() => setAdding(true)}>+ Tambah barang</button>
         )}
-        <p className="muted small">Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Satuan (pcs, set, liter, ...) berlaku untuk barang itu. Harga terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
+        <p className="muted small">Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Satuan (pcs, set, liter, ...) berlaku untuk barang itu. {seeSell ? 'Harga' : 'Harga beli'} terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
       </div>
 
       <div className="card mt">

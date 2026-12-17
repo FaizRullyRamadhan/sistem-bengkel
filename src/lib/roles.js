@@ -15,7 +15,7 @@ const RULES = {
   viewCustomers:  [P, KB, AD, FI],
   editCustomers:  [P, KB, AD],
   viewEstimates:  [P, KB, AD, FI, GU],
-  viewSellPrice:  [P, KB, AD, FI],   // harga di estimasi / work order & harga jual saat barang keluar (Gudang tidak)
+  viewSellPrice:  [P, KB, AD, FI],   // semua harga jual: estimasi, work order, batch, pembelian, barang masuk/keluar (Gudang tidak)
   editEstimates:  [P, KB],
   editSpk:        [P, KB, AD],
   applyEstimate:  [P, KB],           // masukkan estimasi ke work order & pengerjaan tambahan
@@ -26,10 +26,11 @@ const RULES = {
   viewServices:   [P, KB, AD, FI],
   editServices:   [P, KB, FI],
   viewBuyPrice:   [P, KB, FI, GU],
-  editBuyPrice:   [P, KB, FI],
+  editBuyPrice:   [P, KB, FI, GU],   // Gudang mengisi harga beli, tidak pernah harga jual
   viewStock:      [P, KB, AD, FI, GU],
   moveStock:      [P, KB, GU],       // barang masuk (termasuk barang baru), barang keluar, batalkan barang keluar
-  editStock:      [P, GU],           // ubah data barang & harga jual batch
+  editStock:      [P, GU],           // ubah data barang
+  editSellPrice:  [P],               // ubah harga jual batch
   viewSuppliers:  [P, KB, AD, FI, GU],
   editSuppliers:  [P, KB, FI, GU],
   viewPurchases:  [P, KB, FI, GU],
