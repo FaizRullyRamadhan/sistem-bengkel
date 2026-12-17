@@ -72,7 +72,7 @@ export default function PurchaseDetail() {
           <tbody>
             {p.purchase_items.map((i) => (
               <tr key={i.id}>
-                <td><Link to={'/stok/' + i.item_id}>{i.item?.name}</Link><div className="muted small">{i.item?.code} · {CATEGORY[i.item?.category]}</div></td>
+                <td><Link to={'/stok/' + i.item_id}>{i.item?.name}</Link><div className="muted small">{i.item?.code} · {CATEGORY[i.item?.category]}{i.from_stock_in && <> · <span className="tag">dari barang masuk Gudang</span></>}</div></td>
                 <td className="nowrap">{batches[i.id]?.batch_code || '–'}</td>
                 <td className="r nowrap">{num(i.qty)} {i.item?.unit}</td>
                 <td className="r nowrap">{rupiah(i.buy_price)}</td>
@@ -200,7 +200,7 @@ function CancelModal({ purchase, onClose, onSaved }) {
     const { error } = await supabase.rpc('cancel_purchase', { p_purchase: purchase.id, p_reason: reason })
     setBusy(false)
     if (error) return setError(errMsg(error))
-    toast('Pembelian dibatalkan, stok dikembalikan')
+    toast('Pembelian dibatalkan')
     onSaved()
   }
   return (
@@ -208,7 +208,7 @@ function CancelModal({ purchase, onClose, onSaved }) {
       footer={<><button className="btn" onClick={onClose}>Tutup</button><button className="btn btn-danger-o" form="cancel-form" disabled={busy}>Batalkan pembelian</button></>}>
       <form id="cancel-form" onSubmit={save}>
         <ErrorBox error={error} />
-        <p>Batch stok dari pembelian ini akan dikosongkan. Hanya bisa jika barangnya belum terpakai dan belum ada pembayaran hutang. Jejak tetap tersimpan.</p>
+        <p>Batch stok dari pembelian ini akan dikosongkan. Hanya bisa jika barangnya belum terpakai dan belum ada pembayaran hutang. Barang yang ditarik dari barang masuk Gudang hanya dilepas dari nota (stoknya tetap) dan bisa ditarik lagi ke nota lain. Jejak tetap tersimpan.</p>
         <Field label="Alasan" required><input value={reason} onChange={(e) => setReason(e.target.value)} required autoFocus placeholder="Mis. salah input harga" /></Field>
       </form>
     </Modal>

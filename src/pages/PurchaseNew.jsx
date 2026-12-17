@@ -4,9 +4,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { num, rupiah, today } from '../lib/format'
+import { num, rupiah, tanggal, today } from '../lib/format'
 import { bankLabel } from '../lib/finance'
-import { PageHead, Field, ErrorBox, Loading, NumberInput, useToast } from '../components/ui'
+import { PageHead, Field, ErrorBox, Loading, NumberInput, Modal, useToast } from '../components/ui'
 import { ItemSearch, CategoryTag, UnitDatalist, saveItemUnit } from '../components/StockModals'
 import { SupplierModal } from './Suppliers'
 
@@ -37,6 +37,7 @@ export default function PurchaseNew() {
   const [items, setItems] = useState([])
   const [adding, setAdding] = useState(null) // part yang sedang ditambahkan
   const [newSupplier, setNewSupplier] = useState(false)
+  const [pulling, setPulling] = useState(false) // pilih barang masuk Gudang
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -69,7 +70,7 @@ export default function PurchaseNew() {
         pay_method: pay?.method || 'tunai', bank_account_id: pay?.bank_account_id || '',
       })
       setItems(p.purchase_items.map((i) => ({
-        key: i.id, id: i.id, item: i.item, unit: i.item?.unit || '', qty: Number(i.qty),
+        key: i.id, id: i.id, item: i.item, unit: i.item?.unit || '', qty: Number(i.qty), fromGudang: i.from_stock_in,
         buy_price: Number(i.buy_price), sell_price: Number(i.sell_price), used: used[i.id] || 0,
       })))
       setOrig(p)
@@ -96,6 +97,16 @@ export default function PurchaseNew() {
     }])
     setAdding(null)
   }
+  // Barang masuk Gudang yang ditarik ke nota: stok tidak bertambah lagi
+  function pullBatches(rows) {
+    setItems((xs) => [...xs, ...rows.map((b) => ({
+      key: b.batch_id, batch_id: b.batch_id, fromGudang: true, received_at: b.received_at,
+      item: { id: b.item_id, code: b.item_code, name: b.item_name, category: b.category, unit: b.unit },
+      unit: b.unit || '', qty: Number(b.qty_in), used: Math.max(Number(b.qty_in) - Number(b.qty_remaining), 0),
+      buy_price: b.buy_price === null ? '' : Number(b.buy_price), sell_price: b.sell_price === null ? '' : Number(b.sell_price),
+    }))])
+    setPulling(false)
+  }
   const upItem = (key, patch) => setItems((xs) => xs.map((x) => (x.key === key ? { ...x, ...patch } : x)))
 
   const subtotal = items.reduce((s, x) => s + Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)), 0)
@@ -112,7 +123,11 @@ export default function PurchaseNew() {
       const err = await saveItemUnit(x.item, x.unit)
       if (err) { setBusy(false); return setError(`${x.item.name}: ${err}`) }
     }
-    const rows = items.map((x) => ({ id: x.id || null, item_id: x.item.id, qty: Number(x.qty), buy_price: Number(x.buy_price) || 0, sell_price: Number(x.sell_price) || 0 }))
+    const rows = items.map((x) => ({
+      id: x.id || null, item_id: x.item.id, batch_id: (!x.id && x.batch_id) || null, qty: Number(x.qty), buy_price: Number(x.buy_price) || 0,
+      // baris tarikan Gudang: harga jual kosong = tetap harga jual batchnya
+      sell_price: x.batch_id && !x.id && (x.sell_price === '' || x.sell_price === null) ? null : Number(x.sell_price) || 0,
+    }))
     const header = { ...h, discount: Number(h.discount) || 0, tax: Number(h.tax) || 0 }
     if (isEdit && (!seePay || h.payment_term !== 'tunai')) { delete header.pay_method; delete header.bank_account_id }
     const { data, error } = isEdit
@@ -120,7 +135,7 @@ export default function PurchaseNew() {
       : await supabase.rpc('create_purchase', { p_header: header, p_items: rows })
     setBusy(false)
     if (error) return setError(errMsg(error))
-    toast(isEdit ? 'Pembelian diubah' : 'Pembelian disimpan, stok bertambah')
+    toast(isEdit ? 'Pembelian diubah' : items.every((x) => x.fromGudang) ? 'Pembelian disimpan (stok tidak berubah, barang sudah dicatat Gudang)' : 'Pembelian disimpan, stok bertambah')
     nav('/pembelian/' + (isEdit ? id : data), { replace: true })
   }
 
@@ -133,7 +148,7 @@ export default function PurchaseNew() {
       <p className="small"><Link to={back}>← {isEdit ? orig.number || 'Pembelian' : 'Pembelian'}</Link></p>
       {isEdit
         ? <PageHead title={'Ubah pembelian ' + (orig.number || '')} sub="Perubahan jumlah & harga ikut memperbarui batch stoknya. Barang yang sudah keluar tidak bisa dikurangi di bawah jumlah keluarnya." />
-        : <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Setiap baris menjadi batch stok baru di gudang." />}
+        : <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Barang yang sudah dicatat Gudang ditarik ke nota (stok tidak bertambah lagi); barang yang ditambahkan langsung di sini menjadi batch stok baru." />}
       <ErrorBox error={error} />
       {orig.is_cancelled && <div className="alert alert-error">Pembelian ini sudah dibatalkan, jadi tidak bisa diubah.</div>}
 
@@ -190,15 +205,15 @@ export default function PurchaseNew() {
               <tbody>
                 {items.map((x) => (
                   <tr key={x.key}>
-                    <td><CategoryTag category={x.item.category} /> <strong>{x.item.name}</strong><div className="muted small">{x.item.code}{x.used > 0 && <> · <span className="warn-text">sudah keluar {num(x.used)}</span></>}</div></td>
+                    <td><CategoryTag category={x.item.category} /> <strong>{x.item.name}</strong><div className="muted small">{x.item.code}{x.fromGudang && <> · <span className="tag">dari barang masuk Gudang{x.received_at ? ' ' + tanggal(x.received_at) : ''}</span></>}{x.used > 0 && <> · <span className="warn-text">sudah keluar {num(x.used)}</span></>}</div></td>
                     <td><input className="unit-in" value={x.unit} onChange={(e) => upItem(x.key, { unit: e.target.value })} list="unit-options" placeholder="pcs" required aria-label="Satuan" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.qty} onChange={(v) => upItem(x.key, { qty: v })} min={x.used > 0 ? x.used : '0.01'} required aria-label="Jumlah" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, { buy_price: v })} required aria-label="Harga beli" /></td>
-                    {seeSell && <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required aria-label="Harga jual" /></td>}
+                    {seeSell && <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required={!x.fromGudang} aria-label="Harga jual" /></td>}
                     <td className="r nowrap">{rupiah(Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)))}</td>
-                    <td className="r">{x.used > 0
+                    <td className="r">{x.used > 0 && !x.fromGudang
                       ? <span className="muted small" title="Barang dari baris ini sudah keluar, jadi barisnya tidak bisa dihapus">–</span>
-                      : <button type="button" className="btn-icon" onClick={() => setItems(items.filter((i) => i.key !== x.key))} aria-label="Hapus"><X size={16} strokeWidth={1.75} /></button>}</td>
+                      : <button type="button" className="btn-icon" onClick={() => setItems(items.filter((i) => i.key !== x.key))} aria-label="Hapus" title={x.fromGudang ? 'Lepas dari nota (stok di gudang tetap)' : 'Hapus'}><X size={16} strokeWidth={1.75} /></button>}</td>
                   </tr>
                 ))}
               </tbody>
@@ -212,9 +227,12 @@ export default function PurchaseNew() {
             <button type="button" className="btn btn-sm mt" onClick={() => setAdding(null)}>Batal</button>
           </div>
         ) : (
-          <button type="button" className="btn mt" onClick={() => setAdding(true)}>+ Tambah barang</button>
+          <div className="row gap mt">
+            <button type="button" className="btn btn-primary" onClick={() => setPulling(true)}>+ Tarik dari barang masuk Gudang</button>
+            <button type="button" className="btn" onClick={() => setAdding(true)}>+ Tambah barang baru</button>
+          </div>
         )}
-        <p className="muted small">Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Satuan (pcs, set, liter, ...) berlaku untuk barang itu. {seeSell ? 'Harga' : 'Harga beli'} terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
+        <p className="muted small"><b>Tarik dari barang masuk Gudang</b>: barang yang sudah dicatat Gudang sebagai "Dari supplier (nota menyusul)". Stoknya sudah masuk, jadi tidak bertambah lagi; harga beli dari Gudang (bila ada) terisi dan bisa ditimpa sesuai nota. <b>Tambah barang baru</b>: untuk barang yang belum dicatat Gudang, stok bertambah. Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Satuan (pcs, set, liter, ...) berlaku untuk barang itu. {seeSell ? 'Harga' : 'Harga beli'} terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
       </div>
 
       <div className="card mt">
@@ -236,8 +254,69 @@ export default function PurchaseNew() {
         <button className="btn btn-primary" disabled={busy || orig.is_cancelled}>{busy ? 'Menyimpan…' : isEdit ? 'Simpan perubahan' : 'Simpan pembelian'}</button>
       </div>
 
+      {pulling && <PullStockInModal branchId={branch.id} exclude={items.filter((x) => x.batch_id).map((x) => x.batch_id)}
+        onClose={() => setPulling(false)} onPick={pullBatches} />}
       {newSupplier && <SupplierModal supplier={{}} onClose={() => setNewSupplier(false)}
         onSaved={(s) => { setNewSupplier(false); loadSuppliers(); setH((x) => ({ ...x, supplier_id: s.id })) }} />}
     </form>
+  )
+}
+
+// Pilih barang masuk Gudang (dari supplier, belum masuk nota) untuk ditarik ke pembelian
+function PullStockInModal({ branchId, exclude, onClose, onPick }) {
+  const [rows, setRows] = useState(null)
+  const [error, setError] = useState('')
+  const [sel, setSel] = useState(() => new Set())
+  const [term, setTerm] = useState('')
+  useEffect(() => {
+    supabase.rpc('stock_in_unlinked', { p_branch: branchId }).then(({ data, error }) => {
+      if (error) setError(errMsg(error))
+      setRows((data || []).filter((r) => !exclude.includes(r.batch_id)))
+    })
+  }, [branchId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const t = term.trim().toLowerCase()
+  const shown = (rows || []).filter((r) => !t || [r.item_name, r.item_code, r.notes, r.created_by_name].some((v) => (v || '').toLowerCase().includes(t)))
+  const toggle = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const allOn = shown.length > 0 && shown.every((r) => sel.has(r.batch_id))
+  const toggleAll = () => setSel((s) => { const n = new Set(s); shown.forEach((r) => (allOn ? n.delete(r.batch_id) : n.add(r.batch_id))); return n })
+
+  return (
+    <Modal title="Tarik dari barang masuk Gudang" onClose={onClose} wide
+      footer={<>
+        <button type="button" className="btn" onClick={onClose}>Batal</button>
+        <button type="button" className="btn btn-primary" disabled={!sel.size} onClick={() => onPick((rows || []).filter((r) => sel.has(r.batch_id)))}>
+          Tarik {sel.size || ''} barang ke nota
+        </button>
+      </>}>
+      <ErrorBox error={error} />
+      <p className="muted small">Barang yang dicatat Gudang sebagai "Dari supplier (nota menyusul)" dan belum masuk nota mana pun. Stoknya sudah masuk, jadi tidak bertambah lagi.</p>
+      {rows === null ? <span className="muted">Memuat…</span> : !rows.length ? (
+        <p className="muted">Belum ada barang masuk Gudang yang menunggu nota.</p>
+      ) : (
+        <>
+          <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Cari nama / kode barang, keterangan" aria-label="Cari" />
+          <div className="table-wrap mt">
+            <table className="table">
+              <thead><tr>
+                <th><input type="checkbox" checked={allOn} onChange={toggleAll} aria-label="Pilih semua" /></th>
+                <th>Tanggal masuk</th><th>Barang</th><th className="r">Jumlah</th><th className="r">Harga beli (Gudang)</th><th>Keterangan</th>
+              </tr></thead>
+              <tbody>
+                {shown.map((r) => (
+                  <tr key={r.batch_id} onClick={() => toggle(r.batch_id)} style={{ cursor: 'pointer' }}>
+                    <td><input type="checkbox" checked={sel.has(r.batch_id)} onChange={() => toggle(r.batch_id)} onClick={(e) => e.stopPropagation()} aria-label={'Pilih ' + r.item_name} /></td>
+                    <td className="nowrap">{tanggal(r.received_at)}</td>
+                    <td><CategoryTag category={r.category} /> <strong>{r.item_name}</strong><div className="muted small">{[r.item_code, r.batch_code].filter(Boolean).join(' · ')}</div></td>
+                    <td className="r nowrap">{num(r.qty_in)} {r.unit}{Number(r.qty_remaining) < Number(r.qty_in) && <div className="muted small">sisa {num(r.qty_remaining)}</div>}</td>
+                    <td className="r nowrap">{r.buy_price === null ? <span className="warn-text small">Belum diisi</span> : rupiah(r.buy_price)}</td>
+                    <td className="small">{[r.notes, r.created_by_name && 'oleh ' + r.created_by_name].filter(Boolean).join(' · ') || '–'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </Modal>
   )
 }
