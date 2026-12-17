@@ -692,3 +692,13 @@ a.stat { text-decoration: none !important; }
 .vc-no { font-family: var(--mono); font-size: .71875rem; color: var(--muted); }
 .vc-rt { margin-left: auto; display: flex; gap: 10px; align-items: center; }
 .vc-row .stage-meter { margin-top: 6px; }
+
+/* Foto nota pembelian */
+.nota-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.nota-photo { position: relative; width: 104px; height: 132px; border: 1px solid var(--line, #ddd); border-radius: 6px; overflow: hidden; background: var(--surface-2, #f6f6f6); display: flex; align-items: center; justify-content: center; }
+.nota-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nota-photo-size { position: absolute; left: 4px; bottom: 4px; font-size: .625rem; padding: 0 4px; border-radius: 3px; background: rgba(0,0,0,.6); color: #fff; }
+.nota-photo-x { position: absolute; top: 3px; right: 3px; background: rgba(255,255,255,.9); border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; }
+.nota-photo-add { flex-direction: column; gap: 4px; border-style: dashed; cursor: pointer; color: var(--ink-2, #555); font: inherit; font-size: .75rem; }
+.nota-photo-add:disabled { opacity: .5; cursor: default; }
+.nota-photo-busy { font-size: .75rem; color: var(--ink-2, #555); }

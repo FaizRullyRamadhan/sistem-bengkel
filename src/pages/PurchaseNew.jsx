@@ -9,6 +9,8 @@ import { bankLabel } from '../lib/finance'
 import { PageHead, Field, ErrorBox, Loading, NumberInput, Modal, useToast } from '../components/ui'
 import { ItemSearch, CategoryTag, UnitDatalist, saveItemUnit } from '../components/StockModals'
 import { SupplierModal } from './Suppliers'
+import { NotaPhotoField } from '../components/NotaPhotos'
+import { notaUrls, removeNota } from '../lib/notaPhoto'
 
 function addDays(date, n) {
   const d = new Date(date + 'T00:00:00')
@@ -38,6 +40,7 @@ export default function PurchaseNew() {
   const [adding, setAdding] = useState(null) // part yang sedang ditambahkan
   const [newSupplier, setNewSupplier] = useState(false)
   const [pulling, setPulling] = useState(false) // pilih barang masuk Gudang
+  const [photos, setPhotos] = useState([]) // foto nota: [{ path, url, size?, fresh? }]
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -73,6 +76,9 @@ export default function PurchaseNew() {
         key: i.id, id: i.id, item: i.item, unit: i.item?.unit || '', qty: Number(i.qty), fromGudang: i.from_stock_in,
         buy_price: Number(i.buy_price), sell_price: Number(i.sell_price), used: used[i.id] || 0,
       })))
+      const urls = await notaUrls(p.photo_paths || [])
+      if (!alive) return
+      setPhotos((p.photo_paths || []).map((path) => ({ path, url: urls[path] })))
       setOrig(p)
     })()
     return () => { alive = false }
@@ -133,8 +139,16 @@ export default function PurchaseNew() {
     const { data, error } = isEdit
       ? await supabase.rpc('update_purchase', { p_id: id, p_header: header, p_items: rows })
       : await supabase.rpc('create_purchase', { p_header: header, p_items: rows })
+    if (error) { setBusy(false); return setError(errMsg(error)) }
+    const pid = isEdit ? id : data
+    const paths = photos.map((x) => x.path)
+    const before = orig.photo_paths || []
+    if (paths.join() !== before.join()) {
+      const { error: e2 } = await supabase.rpc('set_purchase_photos', { p_id: pid, p_paths: paths })
+      if (e2) toast('Pembelian tersimpan, tetapi foto nota gagal disimpan: ' + errMsg(e2))
+      else removeNota(before.filter((x) => !paths.includes(x))) // foto lama yang dihapus
+    }
     setBusy(false)
-    if (error) return setError(errMsg(error))
     toast(isEdit ? 'Pembelian diubah' : items.every((x) => x.fromGudang) ? 'Pembelian disimpan (stok tidak berubah, barang sudah dicatat Gudang)' : 'Pembelian disimpan, stok bertambah')
     nav('/pembelian/' + (isEdit ? id : data), { replace: true })
   }
@@ -233,6 +247,11 @@ export default function PurchaseNew() {
           </div>
         )}
         <p className="muted small"><b>Tarik dari barang masuk Gudang</b>: barang yang sudah dicatat Gudang sebagai "Dari supplier (nota menyusul)". Stoknya sudah masuk, jadi tidak bertambah lagi; harga beli dari Gudang (bila ada) terisi dan bisa ditimpa sesuai nota. <b>Tambah barang baru</b>: untuk barang yang belum dicatat Gudang, stok bertambah. Barang yang belum ada di gudang bisa langsung ditambahkan dari pencarian. Satuan (pcs, set, liter, ...) berlaku untuk barang itu. {seeSell ? 'Harga' : 'Harga beli'} terisi dari batch terakhir barang itu (bisa diubah); batch lama tetap memakai harganya sendiri.</p>
+      </div>
+
+      <div className="section-head mt"><h2>Foto nota</h2></div>
+      <div className="card">
+        <NotaPhotoField branchId={orig.branch_id || branch.id} photos={photos} onChange={setPhotos} />
       </div>
 
       <div className="card mt">
