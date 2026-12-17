@@ -5,9 +5,6 @@ import { rupiah, tanggal, today } from '../lib/format'
 import { PageHead, Empty, Loading, ErrorBox, Modal, Field, NumberInput, useToast, confirmDialog } from '../components/ui'
 import { ReportButtons } from '../components/Preview'
 
-// Kategori yang disarankan; kategori lain boleh diketik sendiri.
-export const EXPENSE_CATEGORIES = ['Gaji', 'Listrik', 'Air', 'Sewa', 'Internet & telepon', 'Transport', 'Perawatan alat', 'ATK', 'Konsumsi', 'Pajak & retribusi', 'Lain-lain']
-
 export const thisMonth = () => today().slice(0, 7)
 export const monthStart = (m) => m + '-01'
 export function monthEnd(m) {
@@ -165,11 +162,19 @@ export default function Expenses() {
   )
 }
 
-function CategoryInput({ value, onChange }) {
+// Kategori diketik sendiri. Saran hanya dari kategori yang pernah dicatat di cabang ini (tanpa daftar bawaan).
+function CategoryInput({ value, onChange, branchId }) {
+  const [used, setUsed] = useState([])
+  useEffect(() => {
+    Promise.all([
+      supabase.from('operating_expenses').select('category').eq('branch_id', branchId).order('expense_date', { ascending: false }).limit(2000),
+      supabase.from('recurring_expenses').select('category').eq('branch_id', branchId),
+    ]).then(([e, r]) => setUsed([...new Set([...(r.data || []), ...(e.data || [])].map((x) => x.category.trim()))].sort((a, b) => a.localeCompare(b, 'id'))))
+  }, [branchId])
   return (
     <>
-      <input list="expense-cats" value={value} onChange={(e) => onChange(e.target.value)} required placeholder="Pilih atau ketik, mis. Listrik" />
-      <datalist id="expense-cats">{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
+      <input list={used.length ? 'expense-cats' : undefined} value={value} onChange={(e) => onChange(e.target.value)} required placeholder="Ketik kategori, mis. Listrik" />
+      {used.length > 0 && <datalist id="expense-cats">{used.map((c) => <option key={c} value={c} />)}</datalist>}
     </>
   )
 }
@@ -211,7 +216,7 @@ function ExpenseModal({ entry, month, branchId, onClose, onSaved }) {
         <ErrorBox error={error} />
         {added > 0 && <div className="alert alert-info">{added} biaya sudah dicatat. Isi biaya berikutnya atau tekan Selesai.</div>}
         <div className="grid-2">
-          <Field label="Kategori" required><CategoryInput value={f.category} onChange={(v) => setF({ ...f, category: v })} /></Field>
+          <Field label="Kategori" required><CategoryInput value={f.category} onChange={(v) => setF({ ...f, category: v })} branchId={branchId} /></Field>
           <Field label="Tanggal" required><input type="date" value={f.expense_date} onChange={(e) => setF({ ...f, expense_date: e.target.value })} required /></Field>
         </div>
         <Field label="Jumlah (Rp)" required><NumberInput value={f.amount} onChange={(v) => setF({ ...f, amount: v })} step={1} min="1" required /></Field>
@@ -265,7 +270,7 @@ function RecurringModal({ entry, branchId, onClose, onSaved }) {
       <form id="recurring-form" onSubmit={save}>
         <ErrorBox error={error} />
         <div className="grid-2">
-          <Field label="Kategori" required><CategoryInput value={f.category} onChange={(v) => setF({ ...f, category: v })} /></Field>
+          <Field label="Kategori" required><CategoryInput value={f.category} onChange={(v) => setF({ ...f, category: v })} branchId={branchId} /></Field>
           <Field label="Tiap tanggal" hint="1–31. Bulan yang lebih pendek memakai tanggal terakhir." required>
             <NumberInput value={f.day_of_month} onChange={(v) => setF({ ...f, day_of_month: v })} step={1} min="1" max="31" required />
           </Field>
