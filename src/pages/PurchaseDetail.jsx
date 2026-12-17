@@ -68,7 +68,7 @@ export default function PurchaseDetail() {
       <h2 className="section-title">Barang</h2>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Barang</th><th>Batch</th><th className="r">Jumlah</th><th className="r">Harga beli</th><th className="r">Harga jual</th><th className="r">Subtotal</th></tr></thead>
+          <thead><tr><th>Barang</th><th>Batch</th><th className="r">Jumlah</th><th className="r">Harga beli</th>{can(role, 'viewSellPrice') && <th className="r">Harga jual</th>}<th className="r">Subtotal</th></tr></thead>
           <tbody>
             {p.purchase_items.map((i) => (
               <tr key={i.id}>
@@ -76,7 +76,7 @@ export default function PurchaseDetail() {
                 <td className="nowrap">{batches[i.id]?.batch_code || '–'}</td>
                 <td className="r nowrap">{num(i.qty)} {i.item?.unit}</td>
                 <td className="r nowrap">{rupiah(i.buy_price)}</td>
-                <td className="r nowrap">{rupiah(i.sell_price)}</td>
+                {can(role, 'viewSellPrice') && <td className="r nowrap">{rupiah(i.sell_price)}</td>}
                 <td className="r nowrap">{rupiah(i.line_total)}</td>
               </tr>
             ))}

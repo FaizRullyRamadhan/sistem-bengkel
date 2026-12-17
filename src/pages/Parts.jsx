@@ -10,6 +10,7 @@ const EMPTY = { code: '', name: '', brand: '', category: '', unit: 'pcs', min_st
 
 export default function Parts() {
   const { role } = useAuth()
+  const seePrice = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual
   const [term, setTerm] = useState('')
   const [cat, setCat] = useState('')
   const [section, setSection] = useState('')
@@ -75,10 +76,12 @@ export default function Parts() {
                   <div className="muted small">{[p.code, p.brand, p.category].filter(Boolean).join(' · ')}</div>
                   {p.compatibility && <div className="small">Cocok: {p.compatibility}</div>}
                 </div>
-                <div className="r nowrap">
-                  {p.ref_sell_price ? <b>{rupiah(p.ref_sell_price)}</b> : <span className="muted small">belum ada harga</span>}
-                  <div className="muted small">/ {p.unit}</div>
-                </div>
+                {seePrice && (
+                  <div className="r nowrap">
+                    {p.ref_sell_price ? <b>{rupiah(p.ref_sell_price)}</b> : <span className="muted small">belum ada harga</span>}
+                    <div className="muted small">/ {p.unit}</div>
+                  </div>
+                )}
               </Row>
             )
           })}

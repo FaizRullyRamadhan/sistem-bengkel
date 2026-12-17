@@ -167,6 +167,8 @@ export function ItemModal({ item, onClose, onSaved }) {
 // Barang masuk selain pembelian: stok awal, retur, penyesuaian. Selalu jadi batch baru.
 export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) {
   const toast = useToast()
+  const { role } = useAuth()
+  const seeSell = can(role, 'viewSellPrice') // Gudang hanya mengisi harga beli
   const [item, setItemRaw] = useState(initialItem || null)
   const [unit, setUnit] = useState(initialItem?.unit || '')
   const setItem = (it) => { setItemRaw(it); setUnit(it?.unit || '') }
@@ -185,7 +187,8 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
     if (unitErr) { setBusy(false); setError(unitErr); return }
     const { error } = await supabase.rpc('stock_in', {
       p_item: item.id, p_qty: Number(f.qty), p_buy: f.buy === '' || f.buy === null ? null : Number(f.buy), // kosong = belum diisi (Finance mengisi nanti)
-      p_sell: Number(f.sell) || 0, p_type: f.type, p_notes: f.notes || null,
+      p_sell: seeSell ? Number(f.sell) || 0 : null, // kosong = ikut harga jual batch terakhir barang ini
+      p_type: f.type, p_notes: f.notes || null,
     })
     setBusy(false)
     if (error) { setError(errMsg(error)); return }
@@ -224,12 +227,14 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
           <Field label={'Jumlah' + (item && unit.trim() ? ` (${unit.trim()})` : '')} required>
             <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" required />
           </Field>
-          <Field label="Harga beli per satuan (Rp)" hint="Boleh dikosongkan. Finance mengisinya nanti lewat Ubah harga di kartu stok.">
+          <Field label="Harga beli per satuan (Rp)" hint="Boleh dikosongkan, lalu diisi nanti lewat Ubah harga di kartu stok.">
             <NumberInput value={f.buy} onChange={(x) => setF({ ...f, buy: x })} placeholder="Belum diisi" />
           </Field>
-          <Field label="Harga jual per satuan (Rp)" required hint="Dipakai untuk omzet saat barang keluar ke nopol">
-            <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
-          </Field>
+          {seeSell && (
+            <Field label="Harga jual per satuan (Rp)" required hint="Dipakai untuk omzet saat barang keluar ke nopol">
+              <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
+            </Field>
+          )}
         </div>
         <Field label="Keterangan"><input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Opsional" /></Field>
       </form>
@@ -529,7 +534,7 @@ export function StockInEditModal({ moveId, onClose, onSaved }) {
               <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min={used > 0 ? used : '0.01'} required autoFocus />
             </Field>
             <Field label="Keterangan"><input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Opsional" /></Field>
-            <p className="muted small">Harga beli & jual batch diubah lewat tombol "Ubah harga" di daftar batch.</p>
+            <p className="muted small">Harga batch diubah lewat tombol "Ubah harga" di daftar batch.</p>
           </>
         )}
       </form>
@@ -537,7 +542,7 @@ export function StockInEditModal({ moveId, onClose, onSaved }) {
   )
 }
 
-// Ubah harga satu batch. Harga jual: Gudang / Pemilik. Harga beli (modal): Pemilik / Kepala Bengkel / Finance.
+// Ubah harga satu batch. Harga jual: Pemilik. Harga beli (modal): Pemilik / Kepala Bengkel / Finance / Gudang.
 export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved }) {
   const toast = useToast()
   const [buy, setBuy] = useState(batch.buy_price === null ? '' : Number(batch.buy_price))

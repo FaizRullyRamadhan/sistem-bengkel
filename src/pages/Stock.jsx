@@ -60,7 +60,7 @@ export default function Stock() {
 
   return (
     <div>
-      <PageHead title="Gudang" sub="Stok sparepart & material. Setiap barang masuk menjadi batch dengan harga beli & jual sendiri.">
+      <PageHead title="Gudang" sub={"Stok sparepart & material. Setiap barang masuk menjadi batch dengan harga beli" + (can(role, "viewSellPrice") ? " & jual" : "") + " sendiri."}>
         {move && <button className="btn" onClick={() => setModal('new')}>+ Barang baru</button>}
         {move && <button className="btn" onClick={() => setModal('out')}>− Barang keluar</button>}
         {move && <button className="btn btn-primary" onClick={() => setModal('in')}>+ Barang masuk</button>}
@@ -83,7 +83,7 @@ export default function Stock() {
 
       {noBuy.length > 0 && (
         <div className="alert alert-info">
-          <b>{noBuy.length} batch belum ada harga beli</b>{can(role, 'editBuyPrice') ? ' (isi lewat Ubah harga di kartu stok)' : ' (diisi Finance)'}:{' '}
+          <b>{noBuy.length} batch belum ada harga beli</b>{can(role, 'editBuyPrice') ? ' (isi lewat Ubah harga di kartu stok)' : ' (diisi Gudang atau Finance)'}:{' '}
           {noBuy.slice(0, 8).map((x, i) => (
             <span key={x.id}>{i > 0 && ', '}<Link to={'/stok/' + x.item_id}>{x.item?.name || 'Barang'}</Link> <span className="muted small">{x.batch_code}</span></span>
           ))}
