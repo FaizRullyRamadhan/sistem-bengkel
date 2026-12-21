@@ -23,6 +23,7 @@ export default function WorkOrderDetail() {
   const [spkOpen, setSpkOpen] = useState(false)
   const [notesOpen, setNotesOpen] = useState(false)
   const [datesOpen, setDatesOpen] = useState(false) // true = ubah tanggal, 'diambil' = tandai diambil + tanggal keluar
+  const [arriveOpen, setArriveOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [related, setRelated] = useState({ parent: null, children: [] })
   const [invoices, setInvoices] = useState([])
@@ -85,6 +86,11 @@ export default function WorkOrderDetail() {
   }
 
   async function setStatus(status) {
+    if (w.awaiting_unit && !['antri', 'batal'].includes(status)) {
+      setError('Unit belum masuk bengkel. Tekan "Unit sudah datang" dulu.')
+      if (editWo) setArriveOpen(true)
+      return
+    }
     if (NEEDS_SPK.includes(status) && !w.has_spk) {
       setError('Kendaraan belum SPK. Isi No. SPK dulu sebelum mulai dikerjakan.')
       if (editSpk) setSpkOpen(true)
@@ -111,6 +117,17 @@ export default function WorkOrderDetail() {
     load()
   }
 
+  // Batalkan tanda "sudah datang" (mis. salah tekan): hanya selama masih Antri
+  async function markNotArrived() {
+    if (!(await confirmDialog('Tandai unit ini belum masuk bengkel? Unit pindah ke kolom "Menunggu Unit" di papan antrian.', { title: 'Unit belum datang', ok: 'Tandai belum datang' }))) return
+    setBusy(true); setError('')
+    const { error } = await supabase.from('work_orders').update({ awaiting_unit: true }).eq('id', w.id)
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    toast('Ditandai: unit belum datang')
+    load()
+  }
+
   async function openSpkFile() {
     const { data, error } = await supabase.storage.from('spk').createSignedUrl(w.spk_file_path, 300)
     if (error) return setError(errMsg(error))
@@ -124,11 +141,17 @@ export default function WorkOrderDetail() {
 
   return (
     <div>
-      <PageHead title={<><span className="plate plate-lg">{w.vehicle?.plate_number}</span> <SpkBadge hasSpk={w.has_spk} />{w.is_additional && <span className="badge badge-extra">Pengerjaan tambahan</span>}</>}
+      <PageHead title={<><span className="plate plate-lg">{w.vehicle?.plate_number}</span> <SpkBadge hasSpk={w.has_spk} />{w.awaiting_unit && <span className="badge badge-out">Unit belum masuk</span>}{w.is_additional && <span className="badge badge-extra">Pengerjaan tambahan</span>}</>}
         sub={`${w.number} · ${[w.vehicle?.brand, w.vehicle?.model, w.vehicle?.color].filter(Boolean).join(' ')}`}>
         <StatusBadge status={w.status} labels={WO_STATUS} />
       </PageHead>
       <ErrorBox error={error} />
+      {w.awaiting_unit && w.status !== 'batal' && (
+        <div className="alert alert-out row gap wrap">
+          <span className="grow">Unit <b>belum masuk bengkel</b>{w.has_spk ? ' (SPK sudah ada)' : ''}. Pengerjaan baru bisa dimulai setelah unit datang{w.has_spk ? '' : ' dan No. SPK diisi'}.</span>
+          {editWo && <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => setArriveOpen(true)}>Unit sudah datang</button>}
+        </div>
+      )}
       {w.is_additional && (
         <div className="alert alert-extra">
           Unit <b>pengerjaan tambahan</b>{related.parent && <> dari work order <Link to={`/work-order/${related.parent.id}`}>{related.parent.number}</Link></>}. No. SPK unit ini terpisah dari work order asal.
@@ -148,11 +171,12 @@ export default function WorkOrderDetail() {
         <h3 className="section-title">Status pengerjaan</h3>
         <div className="stepper">
           {FLOW.map((s) => {
-            const locked = NEEDS_SPK.includes(s) && !w.has_spk
+            const noUnit = w.awaiting_unit && s !== 'antri'
+            const locked = noUnit || (NEEDS_SPK.includes(s) && !w.has_spk)
             return (
               <button key={s} className={'step' + (w.status === s ? ' current' : '') + (locked ? ' locked' : '')}
                 disabled={!editWo || busy || w.status === s || w.status === 'batal'} onClick={() => setStatus(s)}
-                title={locked ? 'Isi No. SPK dulu' : ''}>
+                title={noUnit ? 'Unit belum datang' : locked ? 'Isi No. SPK dulu' : ''}>
                 {locked && <Lock size={14} strokeWidth={1.75} aria-hidden />}{WO_STATUS[s]}
               </button>
             )
@@ -180,6 +204,8 @@ export default function WorkOrderDetail() {
           </div>
         )}
         {!w.has_spk && <p className="small warn-text">Kendaraan belum SPK: boleh antri, tetapi belum bisa dikerjakan sampai No. SPK diisi.</p>}
+        {w.progress_at && <p className="small muted">Progress terakhir diubah {tanggalJam(w.progress_at)}.</p>}
+        {editWo && !w.awaiting_unit && w.status === 'antri' && <button className="btn btn-link" disabled={busy} onClick={markNotArrived}>Unit ternyata belum datang?</button>}
         {w.status === 'batal' && <p className="small muted">Work order ini dibatalkan.</p>}
         {editWo && !closed && <button className="btn btn-link danger" onClick={() => setStatus('batal')}>Batalkan work order</button>}
       </div>
@@ -311,18 +337,46 @@ export default function WorkOrderDetail() {
           {editWo && w.status !== 'batal' && <button className="btn btn-sm" onClick={() => setDatesOpen(true)}>Ubah tanggal</button>}
         </div>
         <dl className="dl">
-          <dt>Masuk</dt><dd>{tanggalJam(w.entered_at)}</dd>
+          <dt>Masuk</dt><dd>{w.awaiting_unit ? <span className="muted">Belum masuk (dicatat {tanggalJam(w.entered_at)})</span> : tanggalJam(w.entered_at)}</dd>
           <dt>Mulai dikerjakan</dt><dd>{tanggalJam(w.started_at)}</dd>
           <dt>Selesai</dt><dd>{tanggalJam(w.finished_at)}</dd>
           <dt>Keluar (diambil)</dt><dd>{tanggalJam(w.picked_up_at)}</dd>
         </dl>
       </div>
 
+      {arriveOpen && <ArriveModal w={w} onClose={() => setArriveOpen(false)} onSaved={() => { setArriveOpen(false); setError(''); toast('Unit sudah masuk, masuk antrian'); load() }} />}
       {spkOpen && <SpkModal w={w} onClose={() => setSpkOpen(false)} onSaved={() => { setSpkOpen(false); setError(''); toast('SPK disimpan'); load() }} />}
       {notesOpen && <NotesModal w={w} invoiced={invoiced} onClose={() => setNotesOpen(false)} onSaved={() => { setNotesOpen(false); load() }} />}
       {datesOpen && <DatesModal w={w} invoiced={invoiced} toStatus={datesOpen === true ? null : datesOpen} onClose={() => setDatesOpen(false)}
         onSaved={() => { toast(datesOpen === true ? 'Tanggal disimpan' : 'Status: ' + WO_STATUS[datesOpen]); setDatesOpen(false); load() }} />}
     </div>
+  )
+}
+
+// Unit yang dicatat lebih dulu (mis. SPK sudah terbit) akhirnya datang: catat tanggal & jam masuknya.
+function ArriveModal({ w, onClose, onSaved }) {
+  const [at, setAt] = useState(() => toLocalInput(new Date()))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function save(e) {
+    e.preventDefault()
+    setBusy(true); setError('')
+    const { error } = await supabase.from('work_orders').update({ awaiting_unit: false, entered_at: fromLocalInput(at) || new Date().toISOString() }).eq('id', w.id)
+    setBusy(false)
+    if (error) return setError(errMsg(error))
+    onSaved()
+  }
+  return (
+    <Modal title="Unit sudah datang" onClose={onClose}
+      footer={<><button className="btn" onClick={onClose}>Batal</button><button className="btn btn-primary" form="arrive-form" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan, masuk antrian'}</button></>}>
+      <form id="arrive-form" onSubmit={save}>
+        <ErrorBox error={error} />
+        <p className="muted small">Kendaraan {w.vehicle?.plate_number} masuk bengkel dan pindah ke kolom Antri. Tanggal & jam terisi waktu sekarang, ubah bila perlu.</p>
+        <Field label="Tanggal & jam masuk" required>
+          <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} required />
+        </Field>
+      </form>
+    </Modal>
   )
 }
 
