@@ -62,6 +62,7 @@ export default function WorkOrders() {
                 <div className="muted small">{[w.vehicle?.brand, w.vehicle?.model].filter(Boolean).join(' ')} · {w.insurer?.name || w.customer?.name}{w.spk_number ? ' · SPK ' + w.spk_number : ''}</div>
               </div>
               <SpkBadge hasSpk={w.has_spk} />
+              {w.awaiting_unit && w.status === 'antri' && <span className="badge badge-out">Belum masuk</span>}
               <StatusBadge status={w.status} labels={WO_STATUS} />
               {stageText(w) && <span className="small muted">{stageText(w)}</span>}
             </Link>

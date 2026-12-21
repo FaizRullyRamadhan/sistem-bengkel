@@ -12,6 +12,14 @@ export function tanggalJam(d) {
   if (!d) return '–'
   return new Date(d).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
+// Tanggal & jam singkat untuk kartu: tahun hanya ditulis bila bukan tahun ini
+export function tanggalJamSingkat(d) {
+  if (!d) return '–'
+  const x = new Date(d)
+  const opt = { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
+  if (x.getFullYear() !== new Date().getFullYear()) opt.year = 'numeric'
+  return x.toLocaleString('id-ID', opt)
+}
 export function hariSejak(d) {
   if (!d) return 0
   return Math.floor((Date.now() - new Date(d).getTime()) / 86400000)
