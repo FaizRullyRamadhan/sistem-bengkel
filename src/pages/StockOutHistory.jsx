@@ -15,6 +15,24 @@ const daysAgo = (n) => {
   return d.toISOString().slice(0, 10)
 }
 
+const jam = (d) => (d ? new Date(d).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '')
+
+// Catatan otomatis ("Ke B1234XX (WO/...)" atau "Work order WO/...") hanya mengulang nopol & no. WO
+// yang sudah tampil di kolom Tujuan, jadi dibuang dan hanya catatan tambahannya yang ditampilkan.
+function extraNote(m) {
+  let s = (m.notes || '').trim()
+  if (!s) return ''
+  const auto = [
+    m.plate_number && m.wo_number ? `Ke ${m.plate_number} (${m.wo_number})` : null,
+    m.wo_number ? `Work order ${m.wo_number}` : null,
+  ].filter(Boolean)
+  for (const a of auto) {
+    if (s === a) return ''
+    if (s.startsWith(a + ' · ')) return s.slice(a.length + 3).trim()
+  }
+  return s
+}
+
 // Hapus barang keluar yang salah input. Barang kembali ke batch asalnya;
 // jejaknya tetap tercatat di kartu stok sebagai "dihapus".
 async function deleteStockOut(m, toast) {
@@ -108,37 +126,47 @@ export default function StockOutHistory() {
             <Empty>{q ? `Tidak ada barang keluar yang cocok dengan "${q}" pada ${period}.` : `Belum ada barang keluar pada ${period}.`}</Empty>
           ) : (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table out-table">
                 <thead><tr>
-                  <th>Waktu</th><th>Nopol / tujuan</th><th>Barang</th><th className="r">Jumlah</th>
+                  <th>Waktu</th><th>Tujuan</th><th>Barang</th><th className="r">Jumlah</th>
                   {seeSell && <th className="r">Harga jual</th>}<th>Keterangan</th>{move && <th />}
                 </tr></thead>
                 <tbody>
-                  {rows.map((m) => (
-                    <tr key={m.id} className={m.cancelled_at ? 'inactive' : ''}>
-                      <td className="nowrap">{tanggalJam(m.created_at)}{m.created_by_name && <div className="small muted">{m.created_by_name}</div>}</td>
-                      <td>
-                        {m.plate_number
-                          ? <><b className="plate">{m.plate_number}</b>{m.work_order_id && <div className="small"><Link to={'/work-order/' + m.work_order_id}>{m.wo_number || 'Work order'}</Link>{m.customer_name ? <span className="muted"> · {m.customer_name}</span> : null}</div>}</>
-                          : <span>{MOVE_LABEL[m.movement_type] || m.movement_type}</span>}
-                      </td>
-                      <td>
-                        <CategoryTag category={m.category} /> <Link to={'/stok/' + m.item_id}>{m.item_name}</Link>
-                        <div className="small muted">{[m.item_code, m.batch_code ? 'batch ' + m.batch_code : null].filter(Boolean).join(' · ')}</div>
-                      </td>
-                      <td className="r nowrap"><b>{num(Math.abs(m.qty))}</b> {m.unit}</td>
-                      {seeSell && <td className="r nowrap">{m.unit_sell_price !== null && m.unit_sell_price !== undefined ? rupiah(m.unit_sell_price) : '–'}</td>}
-                      <td>{m.notes}{m.cancelled_at && <> <span className="badge badge-st-batal">Dihapus</span></>}</td>
-                      {move && (
-                        <td className="r nowrap">
-                          {canCancelMove(m) && <>
-                            <button className="btn btn-sm" onClick={() => setModal({ type: 'edit', id: m.id })}>Ubah</button>{' '}
-                            <button className="btn btn-sm btn-danger-o" onClick={() => remove(m)}>Hapus</button>
-                          </>}
+                  {rows.map((m) => {
+                    const note = extraNote(m)
+                    return (
+                      <tr key={m.id} className={m.cancelled_at ? 'inactive' : ''}>
+                        <td className="nowrap">
+                          <div>{tanggal(m.created_at)}</div>
+                          <div className="small muted">{jam(m.created_at)}{m.created_by_name && <> · {m.created_by_name}</>}</div>
                         </td>
-                      )}
-                    </tr>
-                  ))}
+                        <td>
+                          {m.plate_number ? <>
+                            <div className="out-line"><b className="plate">{m.plate_number}</b>{m.customer_name && <span className="muted small">{m.customer_name}</span>}</div>
+                            {m.work_order_id && <div className="small nowrap"><Link to={'/work-order/' + m.work_order_id} title={m.wo_number || ''}>{m.wo_number || 'Work order'}</Link></div>}
+                          </> : <span>{MOVE_LABEL[m.movement_type] || m.movement_type}</span>}
+                        </td>
+                        <td>
+                          <div className="out-line"><Link to={'/stok/' + m.item_id}>{m.item_name}</Link><CategoryTag category={m.category} /></div>
+                          <div className="small muted nowrap">{[m.item_code, m.batch_code ? 'batch ' + m.batch_code : null].filter(Boolean).join(' · ')}</div>
+                        </td>
+                        <td className="r nowrap"><b>{num(Math.abs(m.qty))}</b> {m.unit}</td>
+                        {seeSell && <td className="r nowrap">{m.unit_sell_price !== null && m.unit_sell_price !== undefined ? rupiah(m.unit_sell_price) : '–'}</td>}
+                        <td className="out-note">
+                          {note || (m.cancelled_at ? null : <span className="muted">–</span>)}
+                          {m.cancelled_at && <> <span className="badge badge-st-batal">Dihapus</span></>}
+                        </td>
+                        {move && (
+                          <td className="r nowrap">
+                            {canCancelMove(m) && <div className="out-actions">
+                              <button className="btn btn-sm" onClick={() => setModal({ type: 'edit', id: m.id })}>Ubah</button>
+                              <button className="btn btn-sm btn-danger-o" onClick={() => remove(m)}>Hapus</button>
+                            </div>}
+                          </td>
+                        )}
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
