@@ -11,6 +11,7 @@ import { ItemSearch, CategoryTag, UnitDatalist, saveItemUnit } from '../componen
 import { SupplierModal } from './Suppliers'
 import { NotaPhotoField } from '../components/NotaPhotos'
 import { notaUrls, removeNota } from '../lib/notaPhoto'
+import { useFormDraft, DraftNotice } from '../lib/draft'
 
 function addDays(date, n) {
   const d = new Date(date + 'T00:00:00')
@@ -43,6 +44,25 @@ export default function PurchaseNew() {
   const [photos, setPhotos] = useState([]) // foto nota: [{ path, url, size?, fresh? }]
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  // Isian yang belum disimpan tetap ada walau keluar halaman lalu kembali
+  const draft = useFormDraft(orig && !orig.is_cancelled ? (isEdit ? 'pembelian:' + id : 'pembelian:baru') : null,
+    { h, items, photos: photos.map(({ path, size, fresh }) => ({ path, size, fresh })), autoDue: autoDue.current }, {
+      strict: isEdit,
+      onRestore: (d) => applyDraft(d),
+      onDiscard: (base) => {
+        // Foto yang baru diunggah ke draf (belum masuk nota) ikut dihapus
+        const keep = new Set(base.photos.map((p) => p.path))
+        removeNota(photos.filter((p) => p.fresh && !keep.has(p.path)).map((p) => p.path))
+        applyDraft(base)
+      },
+    })
+  async function applyDraft(d) {
+    autoDue.current = d.autoDue
+    setH(d.h); setItems(d.items)
+    const urls = await notaUrls(d.photos.map((p) => p.path))
+    setPhotos(d.photos.map((p) => ({ ...p, url: urls[p.path] || '' })))
+  }
 
   const loadSuppliers = () => supabase.from('suppliers').select('*').order('name').then(({ data }) => setSuppliers(data || []))
   useEffect(() => {
@@ -149,6 +169,7 @@ export default function PurchaseNew() {
       else removeNota(before.filter((x) => !paths.includes(x))) // foto lama yang dihapus
     }
     setBusy(false)
+    draft.clear()
     toast(isEdit ? 'Pembelian diubah' : items.every((x) => x.fromGudang) ? 'Pembelian disimpan (stok tidak berubah, barang sudah dicatat Gudang)' : 'Pembelian disimpan, stok bertambah')
     nav('/pembelian/' + (isEdit ? id : data), { replace: true })
   }
@@ -164,6 +185,7 @@ export default function PurchaseNew() {
         ? <PageHead title={'Ubah pembelian ' + (orig.number || '')} sub="Perubahan jumlah & harga ikut memperbarui batch stoknya. Barang yang sudah keluar tidak bisa dikurangi di bawah jumlah keluarnya." />
         : <PageHead title="Pembelian baru" sub="Catat nota dari supplier. Barang yang sudah dicatat Gudang ditarik ke nota (stok tidak bertambah lagi); barang yang ditambahkan langsung di sini menjadi batch stok baru." />}
       <ErrorBox error={error} />
+      <DraftNotice draft={draft} />
       {orig.is_cancelled && <div className="alert alert-error">Pembelian ini sudah dibatalkan, jadi tidak bisa diubah.</div>}
 
       <div className="card">
@@ -269,7 +291,7 @@ export default function PurchaseNew() {
       </div>
 
       <div className="action-bar">
-        <Link className="btn" to={back}>Batal</Link>
+        <button type="button" className="btn" onClick={async () => { if (await draft.leave()) nav(back) }}>Batal</button>
         <button className="btn btn-primary" disabled={busy || orig.is_cancelled}>{busy ? 'Menyimpan…' : isEdit ? 'Simpan perubahan' : 'Simpan pembelian'}</button>
       </div>
 
