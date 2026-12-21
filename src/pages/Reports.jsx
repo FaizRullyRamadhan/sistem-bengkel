@@ -48,7 +48,7 @@ const monthLabel = (k) => new Date(k + '-01T00:00:00').toLocaleDateString('id-ID
 //   Beberapa work order nopol yang sama (mis. pengerjaan tambahan) digabung dalam satu baris.
 const KIND_LABEL = { sparepart: 'Sparepart', material: 'Material', jasa: 'Jasa' }
 const F = ['jasa', 'sparepart', 'diskon', 'omzet', 'modal_barang', 'modal_jasa', 'modal', 'laba']
-const GROUP_LABEL = { nopol: 'Per kendaraan', hari: 'Per hari', bulan: 'Per bulan' }
+const GROUP_LABEL = { nopol: 'Per kendaraan', bulan: 'Per bulan' }
 const GROUP_KEYS = Object.keys(GROUP_LABEL)
 const KindTag = ({ kind }) => <span className={'tag ' + (kind === 'jasa' ? 'tag-jasa' : 'tag-cat-' + kind)}>{KIND_LABEL[kind] || kind}</span>
 
@@ -77,14 +77,14 @@ function useOmzet(from, to, branchId) {
   return { rows, lines, error }
 }
 
-function summarize(rows, lines, group) {
+function summarize(rows, lines) {
   const done = rows.filter((r) => r.done_date)
   const wip = rows.filter((r) => !r.done_date)
   const sum = { n: 0 }; F.forEach((f) => { sum[f] = 0 })
   const per = {}
   const plates = {}
   for (const r of done) {
-    const k = group === 'bulan' ? r.done_date.slice(0, 7) : r.done_date
+    const k = r.done_date.slice(0, 7)
     const p = (per[k] ||= { key: k, n: 0, pl: new Set(), ...Object.fromEntries(F.map((f) => [f, 0])) })
     const v = (plates[r.plate_number] ||= { plate: r.plate_number, wos: [], done_date: r.done_date, n: 1, ...Object.fromEntries(F.map((f) => [f, 0])) })
     v.wos.push(r)
@@ -150,7 +150,7 @@ function Revenue() {
   const group = GROUP_KEYS.includes(params.get('per')) ? params.get('per') : 'nopol'
   const setParam = (k, v) => setParams((p) => { const n = new URLSearchParams(p); n.set(k, v); return n }, { replace: true })
   const { rows, lines, error } = useOmzet(from, to, branch.id)
-  const data = useMemo(() => rows && summarize(rows, lines, group), [rows, lines, group])
+  const data = useMemo(() => rows && summarize(rows, lines), [rows, lines])
   const plateUrl = (plate) => `/laporan/nopol/${encodeURIComponent(plate)}?dari=${from}&sampai=${to}`
 
   function report() {
@@ -167,9 +167,9 @@ function Revenue() {
     }
     return {
       ...common,
-      columns: [group === 'bulan' ? { label: 'Bulan' } : { label: 'Tanggal', type: 'date' }, { label: 'Kendaraan', type: 'number' },
+      columns: [{ label: 'Bulan' }, { label: 'Kendaraan', type: 'number' },
         M('Jasa'), M('Sparepart'), M('Diskon'), M('Omzet'), M('Modal barang'), M('Biaya jasa'), M('Laba kotor')],
-      rows: data.per.map((p) => [group === 'bulan' ? monthLabel(p.key) : p.key, p.n, ...sumCols(p)]),
+      rows: data.per.map((p) => [monthLabel(p.key), p.n, ...sumCols(p)]),
       totals: ['TOTAL', data.sum.n, ...sumCols(data.sum)],
     }
   }
@@ -245,11 +245,11 @@ function Revenue() {
           ) : (
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>{group === 'bulan' ? 'Bulan' : 'Tanggal'}</th><th className="r">Kendaraan</th><th className="r">Jasa</th><th className="r">Sparepart</th><th className="r">Omzet</th><th className="r">Modal</th><th className="r">Laba kotor</th></tr></thead>
+                <thead><tr><th>Bulan</th><th className="r">Kendaraan</th><th className="r">Jasa</th><th className="r">Sparepart</th><th className="r">Omzet</th><th className="r">Modal</th><th className="r">Laba kotor</th></tr></thead>
                 <tbody>
                   {data.per.map((p) => (
                     <tr key={p.key}>
-                      <td className="nowrap">{group === 'bulan' ? monthLabel(p.key) : tanggal(p.key)}</td><td className="r">{p.n}</td>
+                      <td className="nowrap">{monthLabel(p.key)}</td><td className="r">{p.n}</td>
                       <td className="r nowrap">{rupiah(p.jasa)}</td><td className="r nowrap">{rupiah(p.sparepart)}</td>
                       <td className="r nowrap"><b>{rupiah(p.omzet)}</b>{p.diskon > 0 && <div className="small muted">diskon − {rupiah(p.diskon)}</div>}</td>
                       <td className="r nowrap">{rupiah(p.modal)}</td><td className="r nowrap">{rupiah(p.laba)}</td>
@@ -297,7 +297,7 @@ export function PlateRevenue() {
   const from = params.get('dari') || firstOfMonth()
   const to = params.get('sampai') || today()
   const { rows, lines, error } = useOmzet(from, to, branch.id)
-  const data = useMemo(() => rows && summarize(rows, lines, 'nopol'), [rows, lines])
+  const data = useMemo(() => rows && summarize(rows, lines), [rows, lines])
   const v = data?.byPlate.find((x) => x.plate === plate)
   const ls = (v && data.linesBy[v.plate]) || []
   const sold = ls.filter((l) => l.source === 'estimasi')
