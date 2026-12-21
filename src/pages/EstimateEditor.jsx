@@ -12,6 +12,7 @@ import VehiclePicker from '../components/VehiclePicker'
 import { PartPickerModal, ServicePickerModal, CatalogAddModal, lineTotal, hasFinal, estimateGroups, partKey, partNo, partHistoryForVehicle, historyText } from '../components/ItemPickers'
 import EstimatePreview, { fetchEstimate, fetchSigners, downloadEstimateXlsx } from '../components/EstimatePreview'
 import { useLetterheads, defaultLetterhead, resolveLetterhead, LetterheadOptions } from '../lib/letterhead'
+import { useFormDraft, DraftNotice } from '../lib/draft'
 
 const EST_SELECT = `*, vehicle:vehicles(${VEHICLE_SELECT}), insurer:customers!estimates_insurer_id_fkey(id, name),
   work_order:work_orders!estimates_work_order_id_fkey(id, number, status),
@@ -110,6 +111,15 @@ export default function EstimateEditor() {
   const subtotal = useMemo(() => items.reduce((s, i) => s + lineTotal(i), 0), [items])
   const total = Math.max(subtotal - Number(est?.discount_total || 0), 0)
 
+  // Isian yang belum disimpan tetap ada walau keluar halaman lalu kembali
+  const draftOn = est && can(role, 'editEstimates') && est.status === 'draf' && est.is_latest
+  const draft = useFormDraft(draftOn ? 'estimasi:' + (est.id || 'baru?' + sp.toString()) : null,
+    { est, items, bulkDisc }, {
+      dirty, strict: Boolean(est?.id),
+      onRestore: (d) => { setEst(d.est); setItems(d.items); setBulkDisc(d.bulkDisc); setDirty(true) },
+      onDiscard: (d) => { setEst(d.est); setItems(d.items); setBulkDisc(d.bulkDisc); setDirty(false) },
+    })
+
   if (!est) return error ? <ErrorBox error={error} /> : <Loading />
 
   const editable = can(role, 'editEstimates') && est.status === 'draf' && est.is_latest
@@ -203,6 +213,8 @@ export default function EstimateEditor() {
       if (error) throw error
       toast('Estimasi disimpan')
       ok = estId
+      draft.clear()
+      if (!est.id) setDirty(false)
       if (!est.id) nav(`/estimasi/${estId}`, { replace: true })
       else await load()
     } catch (err) { setError(errMsg(err)) }
@@ -284,6 +296,7 @@ export default function EstimateEditor() {
         {est.id && seePrice && <button className="btn btn-excel" onClick={excel} disabled={busy}>Excel</button>}
       </PageHead>
       <ErrorBox error={error} />
+      <DraftNotice draft={draft} />
       {!est.is_latest && (
         <div className="alert alert-info">Ini versi lama. <Link to={`/estimasi/${versions.at(-1)?.id}`}>Buka versi terbaru</Link></div>
       )}
