@@ -285,7 +285,7 @@ export function WoSearch({ value, onChange, branchId }) {
   )
 }
 
-// Barang keluar: ke nopol (masuk omzet) atau lainnya (retur supplier, rusak, penyesuaian).
+// Barang keluar: ke nopol (harga beli jadi modal) atau lainnya (retur supplier, rusak, penyesuaian).
 export function StockOutModal({ item: initialItem, batch: initialBatch, wo: initialWo, branchId, onClose, onSaved }) {
   const toast = useToast()
   const { role } = useAuth()
@@ -353,7 +353,7 @@ export function StockOutModal({ item: initialItem, batch: initialBatch, wo: init
           </div>
         </Field>
         {purpose === 'nopol'
-          ? <Field label="Nopol tujuan" required hint={seePrice ? 'Barang ini masuk omzet kendaraan tersebut' : null}><WoSearch value={wo} onChange={setWo} branchId={branchId} /></Field>
+          ? <Field label="Nopol tujuan" required hint={seePrice ? 'Harga beli barang ini jadi modal kendaraan tersebut. Omzet tetap dari estimasi.' : null}><WoSearch value={wo} onChange={setWo} branchId={branchId} /></Field>
           : (
             <Field label="Jenis" required>
               <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
@@ -386,7 +386,7 @@ export function StockOutModal({ item: initialItem, batch: initialBatch, wo: init
           </Field>
           {purpose === 'nopol' && seePrice && (
             <Field label="Harga jual per satuan (Rp)" required
-              hint={f.qty && f.sell !== '' ? `Masuk omzet ${rupiah(Number(f.qty) * Number(f.sell))}` : 'Terisi dari harga jual batch'}>
+              hint={f.qty && f.sell !== '' ? `Total harga jual ${rupiah(Number(f.qty) * Number(f.sell))}` : 'Terisi dari harga jual batch'}>
               <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
             </Field>
           )}
@@ -480,7 +480,7 @@ export function StockOutEditModal({ moveId, branchId, onClose, onSaved }) {
                 <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" max={max} required autoFocus />
               </Field>
               {isWo && seePrice && (
-                <Field label="Harga jual per satuan (Rp)" required hint={f.qty && f.sell !== '' ? `Masuk omzet ${rupiah(Number(f.qty) * Number(f.sell))}` : null}>
+                <Field label="Harga jual per satuan (Rp)" required hint={f.qty && f.sell !== '' ? `Total harga jual ${rupiah(Number(f.qty) * Number(f.sell))}` : null}>
                   <NumberInput value={f.sell} onChange={(x) => setF({ ...f, sell: x })} required />
                 </Field>
               )}
