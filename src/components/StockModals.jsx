@@ -591,7 +591,7 @@ export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved
           </Field>
         )}
         {canSell && (
-          <Field label={'Harga jual per ' + per + ' (Rp)'} required hint="Berlaku untuk barang keluar berikutnya dari batch ini.">
+          <Field label={'Harga jual per ' + per + ' (Rp)'} required hint="Barang yang sudah keluar ke nopol dari batch ini ikut diperbarui, kecuali yang harga jualnya sudah diubah sendiri.">
             <NumberInput value={sell} onChange={setSell} required autoFocus={!canBuy} />
           </Field>
         )}
