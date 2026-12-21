@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
-import { likeTerm, num, rupiah, tanggal } from '../lib/format'
+import { likeTerm, num, rupiah, tanggal, sellFollowsBuy } from '../lib/format'
 import { WO_STATUS, can } from '../lib/roles'
 import { useAuth } from '../lib/auth'
 import { Modal, Field, ErrorBox, NumberInput, useToast, promptDialog, alertDialog } from './ui'
@@ -229,7 +229,7 @@ export function StockInModal({ item: initialItem, branchId, onClose, onSaved }) 
             <NumberInput value={f.qty} onChange={(x) => setF({ ...f, qty: x })} min="0.01" required />
           </Field>
           <Field label="Harga beli per satuan (Rp)" hint={f.type === 'masuk_pembelian' ? 'Opsional. Boleh dikosongkan; Finance mengisi harga dari nota saat menarik barang ini ke Pembelian.' : 'Boleh dikosongkan, lalu diisi nanti lewat Ubah harga di kartu stok.'}>
-            <NumberInput value={f.buy} onChange={(x) => setF({ ...f, buy: x })} placeholder="Belum diisi" />
+            <NumberInput value={f.buy} onChange={(x) => setF((v) => ({ ...v, buy: x, sell: seeSell ? sellFollowsBuy(v.buy, v.sell, x) : v.sell }))} placeholder="Belum diisi" />
           </Field>
           {seeSell && (
             <Field label="Harga jual per satuan (Rp)" required hint="Dipakai untuk omzet saat barang keluar ke nopol">
@@ -587,7 +587,7 @@ export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved
         {canBuy && (
           <Field label={'Harga beli / modal per ' + per + ' (Rp)'} required={batch.buy_price !== null}
             hint={(batch.buy_price === null ? 'Harga beli batch ini belum diisi saat barang masuk. ' : '') + 'Modal barang yang sudah keluar dari batch ini ikut diperbarui, jadi laporan laba ikut berubah. Nilai nota pembelian dan hutang supplier tidak berubah.'}>
-            <NumberInput value={buy} onChange={setBuy} required={batch.buy_price !== null} autoFocus placeholder="Belum diisi" />
+            <NumberInput value={buy} onChange={(x) => { if (canSell) setSell(sellFollowsBuy(buy, sell, x)); setBuy(x) }} required={batch.buy_price !== null} autoFocus placeholder="Belum diisi" />
           </Field>
         )}
         {canSell && (

@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
-import { num, rupiah, tanggal, today } from '../lib/format'
+import { num, rupiah, tanggal, today, sellFollowsBuy } from '../lib/format'
 import { bankLabel } from '../lib/finance'
 import { PageHead, Field, ErrorBox, Loading, NumberInput, Modal, useToast } from '../components/ui'
 import { ItemSearch, CategoryTag, UnitDatalist, saveItemUnit } from '../components/StockModals'
@@ -244,7 +244,7 @@ export default function PurchaseNew() {
                     <td><CategoryTag category={x.item.category} /> <strong>{x.item.name}</strong><div className="muted small">{x.item.code}{x.fromGudang && <> · <span className="tag">dari barang masuk Gudang{x.received_at ? ' ' + tanggal(x.received_at) : ''}</span></>}{x.used > 0 && <> · <span className="warn-text">sudah keluar {num(x.used)}</span></>}</div></td>
                     <td><input className="unit-in" value={x.unit} onChange={(e) => upItem(x.key, { unit: e.target.value })} list="unit-options" placeholder="pcs" required aria-label="Satuan" /></td>
                     <td className="r"><NumberInput className="num-in" value={x.qty} onChange={(v) => upItem(x.key, { qty: v })} min={x.used > 0 ? x.used : '0.01'} required aria-label="Jumlah" /></td>
-                    <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, { buy_price: v })} required aria-label="Harga beli" /></td>
+                    <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, seeSell ? { buy_price: v, sell_price: sellFollowsBuy(x.buy_price, x.sell_price, v) } : { buy_price: v })} required aria-label="Harga beli" /></td>
                     {seeSell && <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required={!x.fromGudang} aria-label="Harga jual" /></td>}
                     <td className="r nowrap">{rupiah(Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)))}</td>
                     <td className="r">{x.used > 0 && !x.fromGudang

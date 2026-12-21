@@ -58,3 +58,8 @@ export function guessTruckSize(v) {
 // Ukuran truk kendaraan: dari data kendaraan, kalau kosong ditebak dari merek/tipe.
 export const vehicleTruckSize = (v) => (isTruckSize(v?.truck_size) ? v.truck_size : guessTruckSize(v))
 export const sectionLabel = (s) => (s === 'boks' ? 'Boks' : 'Kabin')
+// Harga jual ikut harga beli yang sedang diketik, selama harga jual masih kosong
+// atau masih sama dengan harga beli sebelumnya. Harga jual yang sudah diisi berbeda tidak ditimpa.
+const blankPrice = (v) => v === '' || v === null || v === undefined
+export const sellFollowsBuy = (prevBuy, sell, nextBuy) =>
+  blankPrice(sell) || (!blankPrice(prevBuy) && Number(sell) === Number(prevBuy)) ? nextBuy : sell
