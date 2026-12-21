@@ -749,3 +749,11 @@ a.stat { text-decoration: none !important; }
 @media (max-width: 860px) { .board { grid-template-columns: 1fr !important; } }
 .badge-out { background: var(--surface-3); color: var(--ink-2); border: 1px dashed var(--muted); margin-left: 4px; }
 .alert-out { background: var(--surface-2); color: var(--ink); border: 1px dashed var(--line-2); align-items: center; }
+
+/* Riwayat barang keluar: tiap baris dua baris teks rapi (utama + keterangan kecil) */
+.out-table td { padding-top: 12px; padding-bottom: 12px; }
+.out-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 24px; }
+.out-line .plate { font-size: .75rem; padding: 1px 6px; }
+.out-table .small { margin-top: 2px; }
+.out-note { min-width: 160px; max-width: 280px; color: var(--ink-2); }
+.out-actions { display: flex; gap: 6px; justify-content: flex-end; }
