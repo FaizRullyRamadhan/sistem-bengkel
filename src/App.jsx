@@ -30,7 +30,7 @@ import PurchaseDetail from './pages/PurchaseDetail'
 import InvoiceSettings from './pages/InvoiceSettings'
 import Invoices from './pages/Invoices'
 import InvoiceEdit from './pages/InvoiceEdit'
-import Reports from './pages/Reports'
+import Reports, { PlateRevenue } from './pages/Reports'
 import JasaOmzet from './pages/JasaOmzet'
 import Expenses from './pages/Expenses'
 
@@ -83,6 +83,7 @@ function Gate() {
         <Route path="invoice" element={guard('viewInvoices', <Invoices />)} />
         <Route path="invoice/:id" element={guard('viewInvoices', <InvoiceEdit />)} />
         <Route path="laporan" element={guard('viewReports', <Reports />)} />
+        <Route path="laporan/nopol/:plate" element={guard('viewReports', <PlateRevenue />)} />
         <Route path="input-jasa" element={guard('viewJasaOmzet', <JasaOmzet />)} />
         <Route path="biaya-operasional" element={guard('editExpenses', <Expenses />)} />
         <Route path="jasa" element={guard('viewServices', <Services />)} />
