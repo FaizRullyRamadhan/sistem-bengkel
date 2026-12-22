@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can, WO_STATUS, WO_ACTIVE, WO_STAGE, WO_STAGES } from '../lib/roles'
-import { hariSejak, tanggalJamSingkat } from '../lib/format'
+import { hariSejak, tanggalJam, tanggalJamSingkat } from '../lib/format'
 import { WO_SELECT, SPK_WARN_DAYS, AWAITING_COL, AWAITING_LABEL } from '../lib/wo'
 import { PageHead, Loading } from '../components/ui'
 import { countLowStock } from './Stock'
@@ -174,7 +174,13 @@ function UnitDot() {
 function Days({ w, short }) {
   if (w.awaiting_unit) return <UnitDot />
   const days = hariSejak(w.entered_at)
-  return <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'}>{days === 0 ? (short ? 'Hari ini' : 'Masuk hari ini') : `${days} hari`}</span>
+  const tgl = new Date(w.entered_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+  const lama = days === 0 ? 'hari ini' : `${days} hari`
+  return (
+    <span className={!w.has_spk && days > SPK_WARN_DAYS ? 'warn-text' : 'muted'} title={'Masuk ' + tanggalJam(w.entered_at)}>
+      {short ? (days === 0 ? 'Hari ini' : lama) : days === 0 ? 'Masuk hari ini' : `Masuk ${tgl} · ${lama}`}
+    </span>
+  )
 }
 
 // Kapan progress (status / tahap / unit datang) terakhir diubah
