@@ -613,6 +613,7 @@ function WoStock({ w }) {
   if (!see) return null
 
   const edit = can(role, 'moveStock') && w.status !== 'batal'
+  const canCancel = can(role, 'cancelStockOut')
   const seePrice = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual
   const active = (rows || []).filter((r) => !r.cancelled_at)
   const jual = (cat) => active.filter((r) => r.category === cat).reduce((s, r) => s + Number(r.qty) * Number(r.unit_sell_price || 0), 0)
@@ -626,7 +627,7 @@ function WoStock({ w }) {
         <h3 className="section-title">Barang dari gudang</h3>
         {edit && <button className="btn btn-primary btn-sm" onClick={() => setOut(true)}>− Keluarkan barang ke nopol ini</button>}
       </div>
-      <p className="small muted">Sparepart & material yang dicatat keluar oleh Gudang untuk kendaraan ini.{can(role, 'viewBuyPrice') && ' Harga belinya dihitung sebagai modal di laporan laba. Omzet tetap dari harga di estimasi.'}</p>
+      <p className="small muted">Sparepart & material yang dicatat keluar dari gudang untuk kendaraan ini.{can(role, 'viewBuyPrice') && ' Harga belinya dihitung sebagai modal di laporan laba. Omzet tetap dari harga di estimasi.'}</p>
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada barang gudang yang keluar ke nopol ini.</p> : (
         <div className="table-wrap">
           <table className="table">
@@ -644,7 +645,7 @@ function WoStock({ w }) {
                   </>}
                   {edit && <td className="r nowrap">{!r.cancelled_at && <>
                     <button className="btn btn-sm" onClick={() => setEditMove(r)}>Ubah</button>
-                    <button className="btn btn-sm" onClick={() => cancel(r)}>Batalkan</button>
+                    {canCancel && <button className="btn btn-sm" onClick={() => cancel(r)}>Batalkan</button>}
                   </>}</td>}
                 </tr>
               ))}

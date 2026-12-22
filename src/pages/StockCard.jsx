@@ -47,7 +47,8 @@ export default function StockCard() {
   if (!item || !batches) return <Loading />
   const edit = can(role, 'editStock')       // ubah data barang
   const editSell = can(role, 'editSellPrice') // ubah harga jual batch (Gudang tidak)
-  const move = can(role, 'moveStock')       // barang masuk / keluar / batalkan
+  const move = can(role, 'moveStock')       // barang masuk / keluar
+  const canCancel = can(role, 'cancelStockOut') // batalkan barang keluar
   const editBuy = can(role, 'editBuyPrice') // ubah harga beli (modal) batch
   const seeSell = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual sama sekali
   const priceBtn = editBuy || (editSell && seeSell)
@@ -148,7 +149,7 @@ export default function StockCard() {
                     <td className="r nowrap">
                       {move && canCancelMove(m) && <>
                         <button className="btn btn-sm" onClick={() => setModal({ type: 'edit-out', move: m })}>Ubah</button>
-                        <button className="btn btn-sm" onClick={() => cancel(m)}>Batalkan</button>
+                        {canCancel && <button className="btn btn-sm" onClick={() => cancel(m)}>Batalkan</button>}
                       </>}
                       {move && canEditStockIn(m) && <button className="btn btn-sm" onClick={() => setModal({ type: 'edit-in', move: m })}>Ubah</button>}
                       {editPurchase && m.movement_type === 'masuk_pembelian' && m.ref_table === 'purchases' && m.ref_id &&

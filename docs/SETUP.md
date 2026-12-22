@@ -177,13 +177,15 @@ Keterangan: **ubah** = bisa menambah & mengubah, **lihat** = hanya melihat, ✓ 
 | Katalog sparepart (untuk estimasi) | ubah | ubah | ubah | lihat | lihat | lihat |
 | Daftar jasa (untuk estimasi) | ubah | ubah | ubah | lihat | ubah | – |
 | Input Jasa (jasa omzet per nopol) | ubah | ubah | ubah | – | ubah | – |
-| Gudang: daftar barang & stok | ubah | ubah | lihat | lihat | lihat | ubah |
-| Gudang: barang masuk, barang keluar ke nopol, ubah & batalkan | ✓ | ✓ | ✓ | – | – | ✓ (tanpa harga jual saat barang keluar) |
+| Gudang: daftar barang & stok | ubah | ubah | lihat | lihat | lihat | ubah (tanpa menonaktifkan) |
+| Gudang: input & ubah barang masuk, barang keluar ke nopol | ✓ | ✓ | ✓ | – | ✓ | ✓ (tanpa harga jual) |
+| Gudang: batalkan / hapus barang keluar | ✓ | ✓ | ✓ | – | – | – |
 | Satuan barang (pcs, set, liter, ...) saat barang masuk / pembelian | ✓ | ✓ | ✓ | – | ✓ | ✓ |
 | Harga jual batch | ubah | ubah | lihat | lihat | lihat | ubah |
 | Harga beli / modal | ubah | ubah | ubah | – | ubah | lihat |
-| Supplier | ubah | ubah | ubah | lihat | ubah | ubah |
-| Pembelian (catat, ubah, batalkan) | ubah | ubah | lihat | – | ubah | ubah |
+| Supplier | ubah | ubah | ubah | lihat | ubah | ubah (tanpa menonaktifkan) |
+| Pembelian (catat, ubah) | ubah | ubah | lihat | – | ubah | ubah |
+| Pembelian: batalkan, hapus baris & foto nota tersimpan | ✓ | ✓ | – | – | ✓ | – |
 | Pembayaran hutang supplier (catat, ubah, batalkan) | ubah | ubah | lihat | – | ubah | – |
 | Invoice (buat, terbitkan, batalkan) | ubah | ubah | ubah | lihat | ubah | – |
 | Pembayaran invoice / piutang (catat, ubah, batalkan) | ubah | ubah | lihat | – | ubah | – |
@@ -199,7 +201,8 @@ Catatan:
 - Admin bisa melihat daftar barang gudang, sisa stok, dan harga jual, tetapi tidak bisa melihat harga beli / modal. Admin membuka Supplier dari menu **Supplier**.
 - Kepala Bengkel bisa menambah barang gudang baru saat barang masuk, tetapi tidak bisa mengubah data barang yang sudah ada (nama, stok minimum) atau harga jual batch.
 - Gudang boleh mengisi harga beli saat barang masuk (boleh dikosongkan, nanti diisi Finance). Setelah itu harga beli hanya bisa diisi / diubah Pemilik, Kepala Bengkel, atau Finance (Gudang → buka barang → **Ubah harga**). Modal barang yang sudah keluar dari batch itu ikut diperbarui; nota pembelian, hutang supplier, dan invoice yang sudah terbit tidak berubah.
-- Finance hanya bisa menambah barang gudang baru saat mencatat pembelian.
+- Finance bisa input dan mengubah barang masuk & keluar di Gudang (sejak `056`), tetapi tidak bisa membatalkan barang keluar atau mengubah data barang yang sudah ada.
+- Akun Gudang hanya input dan ubah: tidak bisa menghapus, membatalkan, atau menonaktifkan apa pun (sejak `056`). Barang keluar yang salah dibatalkan Kepala Bengkel atau Pemilik; pembelian yang salah dibatalkan Finance atau Pemilik.
 - Kendaraan yang work order-nya sudah **Selesai** (menunggu diambil) tidak muncul saat membuat estimasi baru dan tidak bisa dibuatkan estimasi. Setelah kendaraan **Diambil**, estimasi baru bisa dibuat lagi. Jika masih ada pekerjaan, ubah status work order-nya kembali ke **Dikerjakan**.
 - Daftar Estimasi menyembunyikan kendaraan yang sudah Selesai / Diambil. Centang **Tampilkan kendaraan yang sudah selesai** untuk melihatnya.
 - Tanggal & jam masuk diisi saat kendaraan masuk (bisa diubah). Saat status diubah ke **Diambil**, tanggal & jam keluar bisa diatur. Semua tanggal bisa diubah lagi lewat **Ubah tanggal** di work order.

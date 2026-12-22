@@ -28,7 +28,9 @@ const RULES = {
   viewBuyPrice:   [P, KB, FI, GU],
   editBuyPrice:   [P, KB, FI, GU],   // Gudang mengisi harga beli, tidak pernah harga jual
   viewStock:      [P, KB, AD, FI, GU],
-  moveStock:      [P, KB, GU],       // barang masuk (termasuk barang baru), barang keluar, batalkan barang keluar
+  moveStock:      [P, KB, FI, GU],   // input & ubah barang masuk (termasuk barang baru) dan barang keluar
+  cancelStockOut: [P, KB],           // batalkan / hapus barang keluar
+  removeEntries:  [P, KB, FI],       // batalkan pembelian, hapus baris & foto nota tersimpan, nonaktifkan barang / supplier (Gudang tidak)
   editStock:      [P, GU],           // ubah data barang
   editSellPrice:  [P],               // ubah harga jual batch
   viewSuppliers:  [P, KB, AD, FI, GU],
