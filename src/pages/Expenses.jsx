@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
+import { can } from '../lib/roles'
+import { PAY_METHOD } from '../lib/finance'
 import { rupiah, tanggal, today } from '../lib/format'
 import { PageHead, Empty, Loading, ErrorBox, Modal, Field, NumberInput, useToast, confirmDialog } from '../components/ui'
 import { ReportButtons } from '../components/Preview'
@@ -13,29 +16,49 @@ export function monthEnd(m) {
 }
 export const monthName = (m) => new Date(m + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 const EXP_SELECT = '*, creator_name'
+const PAY_SELECT = 'id, paid_at, created_at, amount, method, notes, purchase:purchases!inner(id, number, supplier_invoice_no, payment_term, branch_id, supplier:suppliers(name))'
+const DEBT_CATEGORY = 'Bayar hutang supplier'
+
+// Nota tunai yang langsung lunas saat dibuat bukan pembayaran hutang (catatannya diisi otomatis oleh create_purchase).
+const isDebtPayment = (x) => x.purchase.payment_term === 'tempo' || x.notes !== 'Dibayar saat pembelian'
 
 // Biaya operasional bengkel (gaji, listrik, sewa, air, dll.). Dicatat Pemilik, Admin, Finance.
 // Dipakai di laporan laba bersih (hanya Pemilik & Developer).
+// Pembayaran hutang supplier ikut tampil sebagai uang keluar per nota, dibaca langsung dari pembayaran di menu
+// Pembelian (tidak disalin ke operating_expenses). Tidak mengurangi laba lagi: harga beli barangnya sudah jadi modal.
 export default function Expenses() {
-  const { branch } = useAuth()
+  const { role, branch } = useAuth()
+  const seeDebt = can(role, 'viewPurchasePayments')
   const toast = useToast()
   const [month, setMonth] = useState(thisMonth())
   const [rows, setRows] = useState(null)
+  const [pays, setPays] = useState([])
   const [error, setError] = useState('')
   const [modal, setModal] = useState(null)   // { entry? }
 
   const load = useCallback(async () => {
     setError('')
-    const e = await supabase.from('operating_expenses').select(EXP_SELECT).eq('branch_id', branch.id)
-      .gte('expense_date', monthStart(month)).lte('expense_date', monthEnd(month))
-      .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000)
-    if (e.error) setError(errMsg(e.error))
+    const [e, p] = await Promise.all([
+      supabase.from('operating_expenses').select(EXP_SELECT).eq('branch_id', branch.id)
+        .gte('expense_date', monthStart(month)).lte('expense_date', monthEnd(month))
+        .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000),
+      seeDebt ? supabase.from('purchase_payments').select(PAY_SELECT).eq('purchase.branch_id', branch.id).eq('is_cancelled', false)
+        .gte('paid_at', monthStart(month)).lte('paid_at', monthEnd(month)).limit(2000) : { data: [] },
+    ])
+    if (e.error || p.error) setError(errMsg(e.error || p.error))
+    setPays((p.data || []).filter(isDebtPayment))
     setRows(e.data || [])
-  }, [branch.id, month])
+  }, [branch.id, month, seeDebt])
   useEffect(() => { setRows(null); load() }, [load])
 
   const list = rows || []
   const total = list.reduce((s, r) => s + Number(r.amount), 0)
+  const debtTotal = pays.reduce((s, x) => s + Number(x.amount), 0)
+  // Biaya dan pembayaran hutang dalam satu daftar, terbaru di atas
+  const entries = [
+    ...list.map((r) => ({ key: r.id, date: r.expense_date, at: r.created_at, expense: r })),
+    ...pays.map((x) => ({ key: x.id, date: x.paid_at, at: x.created_at, pay: x })),
+  ].sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at))
   const byCat = {}
   for (const r of list) byCat[r.category] = (byCat[r.category] || 0) + Number(r.amount)
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1])
@@ -60,12 +83,20 @@ export default function Expenses() {
       <div className="filters">
         <label className="row gap small">Bulan <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
         <span className="grow" />
-        {list.length > 0 && <ReportButtons report={() => ({
+        {entries.length > 0 && <ReportButtons report={() => ({
           title: 'Biaya operasional ' + monthName(month), fileName: `biaya_operasional_${month}`,
-          subtitle: `${tanggal(monthStart(month))} – ${tanggal(monthEnd(month))} · ${list.length} biaya`,
+          subtitle: `${tanggal(monthStart(month))} – ${tanggal(monthEnd(month))} · ${list.length} biaya${pays.length ? ` · ${pays.length} pembayaran hutang supplier` : ''}`,
           columns: [{ label: 'Tanggal', type: 'date' }, { label: 'Kategori' }, { label: 'Keterangan' }, { label: 'Dicatat oleh', excelOnly: true }, { label: 'Jumlah', type: 'money' }],
-          rows: [...list].reverse().map((r) => [r.expense_date, r.category, r.description, r.creator_name, Number(r.amount)]),
-          totals: ['TOTAL', null, null, null, total],
+          rows: [
+            ...[...entries].reverse().map(({ expense: r, pay: x }) => (r
+              ? [r.expense_date, r.category, r.description, r.creator_name, Number(r.amount)]
+              : [x.paid_at, DEBT_CATEGORY, payText(x), null, Number(x.amount)])),
+            ...(pays.length ? [
+              { bold: true, cells: [null, 'Total biaya operasional', null, null, total] },
+              { bold: true, cells: [null, 'Total bayar hutang supplier', 'tidak mengurangi laba, sudah dihitung sebagai modal barang', null, debtTotal] },
+            ] : []),
+          ],
+          totals: [pays.length ? 'TOTAL UANG KELUAR' : 'TOTAL', null, null, null, total + debtTotal],
         })} />}
       </div>
       <ErrorBox error={error} />
@@ -74,17 +105,31 @@ export default function Expenses() {
         <>
           <div className="stat-row stat-row-3">
             <div className="stat"><b className="stat-money">{rupiah(total)}</b><span>Total biaya {monthName(month)} ({list.length})</span></div>
-            {cats.slice(0, 2).map(([c, v]) => <div key={c} className="stat"><b className="stat-money">{rupiah(v)}</b><span>{c}</span></div>)}
+            {seeDebt ? <>
+              <div className="stat"><b className="stat-money">{rupiah(debtTotal)}</b><span>Bayar hutang supplier ({pays.length})</span></div>
+              <div className="stat"><b className="stat-money">{rupiah(total + debtTotal)}</b><span>Total uang keluar</span></div>
+            </> : cats.slice(0, 2).map(([c, v]) => <div key={c} className="stat"><b className="stat-money">{rupiah(v)}</b><span>{c}</span></div>)}
           </div>
-          {cats.length > 2 && (
+          {pays.length > 0 && (
+            <p className="small muted">Bayar hutang supplier tidak mengurangi laba lagi, karena harga beli barangnya sudah dihitung sebagai modal saat dipakai.</p>
+          )}
+          {cats.length > (seeDebt ? 0 : 2) && (
             <p className="small muted">Per kategori: {cats.map(([c, v]) => `${c} ${rupiah(v)}`).join(' · ')}</p>
           )}
-          {!list.length ? <Empty>Belum ada biaya yang dicatat di {monthName(month)}.</Empty> : (
+          {!entries.length ? <Empty>Belum ada biaya yang dicatat di {monthName(month)}.</Empty> : (
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th className="r">Jumlah</th><th /></tr></thead>
                 <tbody>
-                  {list.map((r) => (
+                  {entries.map(({ key, expense: r, pay: x }) => (x ? (
+                    <tr key={key}>
+                      <td className="nowrap">{tanggal(x.paid_at)}</td>
+                      <td>{DEBT_CATEGORY}</td>
+                      <td>{payText(x)}</td>
+                      <td className="r nowrap"><b>{rupiah(x.amount)}</b></td>
+                      <td className="r nowrap"><Link className="btn btn-sm" to={'/pembelian/' + x.purchase.id}>Lihat nota</Link></td>
+                    </tr>
+                  ) : (
                     <tr key={r.id}>
                       <td className="nowrap">{tanggal(r.expense_date)}<div className="small muted">{r.creator_name || ''}</div></td>
                       <td>{r.category}</td>
@@ -95,7 +140,7 @@ export default function Expenses() {
                         <button className="btn btn-sm btn-danger-o" onClick={() => remove(r)}>Hapus</button>
                       </td>
                     </tr>
-                  ))}
+                  )))}
                 </tbody>
               </table>
             </div>
@@ -107,6 +152,10 @@ export default function Expenses() {
     </div>
   )
 }
+
+// Mis. "Toko Maju · PB/2026/0012 · Nota 8891 · Transfer · bukti 123"
+const payText = (x) => [x.purchase.supplier?.name, x.purchase.number, x.purchase.supplier_invoice_no && 'Nota ' + x.purchase.supplier_invoice_no,
+  PAY_METHOD[x.method], x.notes].filter(Boolean).join(' · ')
 
 // Kategori diketik sendiri. Saran hanya dari kategori yang pernah dicatat di cabang ini (tanpa daftar bawaan).
 function CategoryInput({ value, onChange, branchId }) {

@@ -167,6 +167,7 @@ export default function NetProfit() {
           <p className="small muted">
             Omzet dan modal sama dengan tab <b>Omzet & laba</b>: dihitung dari work order yang <b>Selesai</b> di bulan itu.
             Biaya operasional diambil dari menu <Link to="/biaya-operasional">Biaya Operasional</Link> menurut tanggal biayanya.
+            Pembayaran hutang supplier tidak dikurangkan lagi, karena harga beli barangnya sudah masuk modal.
           </p>
         </>
       )}
