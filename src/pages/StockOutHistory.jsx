@@ -62,6 +62,7 @@ export default function StockOutHistory() {
   const [modal, setModal] = useState(null) // {type:'edit', id} | {type:'out'}
 
   const move = can(role, 'moveStock')
+  const canDelete = can(role, 'cancelStockOut')
   const seeSell = can(role, 'viewSellPrice')
 
   useEffect(() => { const h = setTimeout(() => setQ(term.trim()), 300); return () => clearTimeout(h) }, [term])
@@ -160,7 +161,7 @@ export default function StockOutHistory() {
                           <td className="r nowrap">
                             {canCancelMove(m) && <div className="out-actions">
                               <button className="btn btn-sm" onClick={() => setModal({ type: 'edit', id: m.id })}>Ubah</button>
-                              <button className="btn btn-sm btn-danger-o" onClick={() => remove(m)}>Hapus</button>
+                              {canDelete && <button className="btn btn-sm btn-danger-o" onClick={() => remove(m)}>Hapus</button>}
                             </div>}
                           </td>
                         )}

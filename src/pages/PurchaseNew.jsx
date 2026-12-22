@@ -31,6 +31,7 @@ export default function PurchaseNew() {
   const seePay = !isEdit || can(role, 'viewPurchasePayments')
   // Gudang hanya mengisi harga beli. Harga jual tidak tampil; nilainya tetap ikut dari batch terakhir / data lama.
   const seeSell = can(role, 'viewSellPrice')
+  const canRemove = can(role, 'removeEntries') // Gudang tidak bisa menghapus baris / foto yang sudah tersimpan
   const [suppliers, setSuppliers] = useState([])
   const [banks, setBanks] = useState([])
   const [h, setH] = useState({
@@ -247,7 +248,7 @@ export default function PurchaseNew() {
                     <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, seeSell ? { buy_price: v, sell_price: sellFollowsBuy(x.buy_price, x.sell_price, v) } : { buy_price: v })} required aria-label="Harga beli" /></td>
                     {seeSell && <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required={!x.fromGudang} aria-label="Harga jual" /></td>}
                     <td className="r nowrap">{rupiah(Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)))}</td>
-                    <td className="r">{x.used > 0 && !x.fromGudang
+                    <td className="r">{x.id && !canRemove ? null : x.used > 0 && !x.fromGudang
                       ? <span className="muted small" title="Barang dari baris ini sudah keluar, jadi barisnya tidak bisa dihapus">–</span>
                       : <button type="button" className="btn-icon" onClick={() => setItems(items.filter((i) => i.key !== x.key))} aria-label="Hapus" title={x.fromGudang ? 'Lepas dari nota (stok di gudang tetap)' : 'Hapus'}><X size={16} strokeWidth={1.75} /></button>}</td>
                   </tr>
@@ -273,7 +274,7 @@ export default function PurchaseNew() {
 
       <div className="section-head mt"><h2>Foto nota</h2></div>
       <div className="card">
-        <NotaPhotoField branchId={orig.branch_id || branch.id} photos={photos} onChange={setPhotos} />
+        <NotaPhotoField branchId={orig.branch_id || branch.id} photos={photos} onChange={setPhotos} canRemoveSaved={canRemove} />
       </div>
 
       <div className="card mt">

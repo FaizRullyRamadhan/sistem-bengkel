@@ -60,7 +60,7 @@ export default function PurchaseDetail() {
       <PageHead title={p.number} sub={`${p.supplier?.name} · ${tanggal(p.purchase_date)}${p.supplier_invoice_no ? ' · Nota ' + p.supplier_invoice_no : ''}`}>
         {canPay && <button className="btn btn-primary" onClick={() => setPaying(true)}>Bayar hutang</button>}
         {!p.is_cancelled && can(role, 'editPurchases') && <Link className="btn" to={`/pembelian/${p.id}/ubah`}>Ubah pembelian</Link>}
-        {!p.is_cancelled && can(role, 'editPurchases') && <button className="btn btn-danger-o" onClick={() => setCancelling(true)}>Batalkan pembelian</button>}
+        {!p.is_cancelled && can(role, 'editPurchases') && can(role, 'removeEntries') && <button className="btn btn-danger-o" onClick={() => setCancelling(true)}>Batalkan pembelian</button>}
       </PageHead>
       <ErrorBox error={error} />
       {p.is_cancelled && <div className="alert alert-error">Pembelian ini dibatalkan {tanggal(p.cancelled_at)}. Alasan: {p.cancel_reason}</div>}

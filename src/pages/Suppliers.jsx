@@ -69,6 +69,7 @@ export default function Suppliers() {
 
 export function SupplierModal({ supplier, onClose, onSaved }) {
   const toast = useToast()
+  const { role } = useAuth()
   const [s, setS] = useState({ ...EMPTY, ...supplier })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -106,7 +107,7 @@ export function SupplierModal({ supplier, onClose, onSaved }) {
           <NumberInput value={s.payment_term_days} onChange={(x) => setS({ ...s, payment_term_days: x })} step="1" />
         </Field>
         <Field label="Catatan"><input value={s.notes || ''} onChange={up('notes')} /></Field>
-        {!isNew && <label className="check"><input type="checkbox" checked={s.is_active} onChange={(e) => setS({ ...s, is_active: e.target.checked })} /> Aktif</label>}
+        {!isNew && (can(role, 'removeEntries') || !supplier.is_active) && <label className="check"><input type="checkbox" checked={s.is_active} onChange={(e) => setS({ ...s, is_active: e.target.checked })} /> Aktif</label>}
       </form>
     </Modal>
   )

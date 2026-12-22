@@ -111,6 +111,7 @@ export function ItemSearch({ value, onChange, autoFocus, branchId, allowNew = tr
 // Tambah / ubah barang gudang (sparepart atau material)
 export function ItemModal({ item, onClose, onSaved }) {
   const toast = useToast()
+  const { role } = useAuth()
   const isNew = !item.id
   const [f, setF] = useState({
     category: item.category || 'sparepart', name: item.name || '', code: item.code || '', brand: item.brand || '',
@@ -159,7 +160,7 @@ export function ItemModal({ item, onClose, onSaved }) {
           <Field label="Stok minimum" hint="Peringatan muncul bila stok di bawah angka ini"><NumberInput value={f.min_stock} onChange={(x) => setF({ ...f, min_stock: x })} /></Field>
         </div>
         <Field label="Catatan"><input value={f.notes} onChange={up('notes')} placeholder="Opsional" /></Field>
-        {!isNew && <label className="check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Aktif (muncul di pencarian barang)</label>}
+        {!isNew && (can(role, 'removeEntries') || !item.is_active) && <label className="check"><input type="checkbox" checked={f.is_active} onChange={(e) => setF({ ...f, is_active: e.target.checked })} /> Aktif (muncul di pencarian barang)</label>}
       </form>
     </Modal>
   )
@@ -469,11 +470,6 @@ export function StockOutEditModal({ moveId, branchId, onClose, onSaved }) {
         {!m ? (!error && <span className="muted">Memuat…</span>) : (
           <>
             <p><strong>{m.item?.name}</strong> <span className="muted small">· batch {m.batch?.batch_code || '–'}</span></p>
-            <Field label="Jenis" required hint={f.type === 'masuk_pembelian' && m.movement_type !== 'masuk_pembelian' ? 'Setelah disimpan, barang ini muncul di daftar tarikan Finance di menu Pembelian. Stok tidak berubah.' : null}>
-              <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
-                {IN_TYPES.map((t) => <option key={t} value={t}>{IN_LABEL[t] || MOVE_LABEL[t]}</option>)}
-              </select>
-            </Field>
             {isWo && <Field label="Nopol tujuan" required><WoSearch value={wo} onChange={setWo} branchId={branchId} /></Field>}
             <div className="grid-2">
               <Field label={`Jumlah (${unit})`} required hint={`Maksimal ${num(max)} (sisa batch + jumlah ini)`}>

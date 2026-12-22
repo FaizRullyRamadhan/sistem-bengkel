@@ -6,7 +6,8 @@ import { MAX_PHOTOS, notaUrls, removeNota, uploadNota } from '../lib/notaPhoto'
 const kb = (n) => (n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB')
 
 // Pilih & unggah foto nota (dikecilkan dulu). photos: [{ path, url, size?, fresh? }]
-export function NotaPhotoField({ branchId, photos, onChange }) {
+// canRemoveSaved: boleh menghapus foto yang sudah tersimpan di nota (Gudang tidak)
+export function NotaPhotoField({ branchId, photos, onChange, canRemoveSaved = true }) {
   const input = useRef(null)
   const [busy, setBusy] = useState(0)
   const [error, setError] = useState('')
@@ -41,7 +42,7 @@ export function NotaPhotoField({ branchId, photos, onChange }) {
           <div key={p.path} className="nota-photo">
             <a href={p.url} target="_blank" rel="noopener noreferrer"><img src={p.url} alt="Foto nota" /></a>
             {p.size ? <span className="nota-photo-size">{kb(p.size)}</span> : null}
-            <button type="button" className="btn-icon nota-photo-x" onClick={() => drop(p)} aria-label="Hapus foto"><X size={14} strokeWidth={2} /></button>
+            {(p.fresh || canRemoveSaved) && <button type="button" className="btn-icon nota-photo-x" onClick={() => drop(p)} aria-label="Hapus foto"><X size={14} strokeWidth={2} /></button>}
           </div>
         ))}
         {busy > 0 && <div className="nota-photo nota-photo-busy">Mengunggah {busy}…</div>}
