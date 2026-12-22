@@ -20,9 +20,12 @@ export function tanggalJamSingkat(d) {
   if (x.getFullYear() !== new Date().getFullYear()) opt.year = 'numeric'
   return x.toLocaleString('id-ID', opt)
 }
+// Selisih hari kalender (jam lokal): masuk kemarin jam 16.00 = 1 hari, bukan "hari ini".
 export function hariSejak(d) {
   if (!d) return 0
-  return Math.floor((Date.now() - new Date(d).getTime()) / 86400000)
+  const a = new Date(d); a.setHours(0, 0, 0, 0)
+  const b = new Date(); b.setHours(0, 0, 0, 0)
+  return Math.max(Math.round((b - a) / 86400000), 0)
 }
 export function today() {
   const d = new Date()
