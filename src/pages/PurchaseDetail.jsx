@@ -7,7 +7,7 @@ import { can } from '../lib/roles'
 import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, PAY_METHOD, bankLabel, daysUntil } from '../lib/finance'
 import { PageHead, Modal, Field, ErrorBox, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
-import { CATEGORY } from '../components/StockModals'
+import { CATEGORY, MOVE_LABEL } from '../components/StockModals'
 
 export default function PurchaseDetail() {
   const { id } = useParams()
@@ -15,6 +15,7 @@ export default function PurchaseDetail() {
   const toast = useToast()
   const [p, setP] = useState(null)
   const [batches, setBatches] = useState({})
+  const [outs, setOuts] = useState({}) // barang keluar per batch
   const [paying, setPaying] = useState(null) // true = bayar baru, objek = ubah pembayaran
   const [cancelling, setCancelling] = useState(false)
   const [error, setError] = useState('')
@@ -26,7 +27,14 @@ export default function PurchaseDetail() {
     setP(data)
     const ids = (data?.purchase_items || []).map((i) => i.id)
     if (ids.length) {
-      const { data: b } = await supabase.from('stock_batches').select('purchase_item_id, batch_code, qty_remaining').in('purchase_item_id', ids)
+      const { data: b } = await supabase.from('stock_batches').select('id, purchase_item_id, batch_code, qty_remaining').in('purchase_item_id', ids)
+      const { data: m, error: e2 } = b?.length ? await supabase.from('stock_movements')
+        .select('id, batch_id, qty, movement_type, created_at, work_order_id, work_order:work_orders(number, vehicle:vehicles(plate_number))')
+        .in('batch_id', b.map((x) => x.id)).lt('qty', 0).is('cancelled_at', null).order('created_at') : { data: [] }
+      if (e2) setError(errMsg(e2))
+      const by = {}
+      for (const x of m || []) (by[x.batch_id] ||= []).push(x)
+      setOuts(by)
       setBatches(Object.fromEntries((b || []).map((x) => [x.purchase_item_id, x])))
     }
   }, [id])
@@ -94,6 +102,41 @@ export default function PurchaseDetail() {
         <div className="grand"><span>Total</span><span>{rupiah(p.total)}</span></div>
       </div>
       {p.notes && <p className="muted">Catatan: {p.notes}</p>}
+
+      {!p.is_cancelled && (
+        <>
+          <h2 className="section-title mt">Barang keluar ke nopol</h2>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Barang</th><th>Keluar ke</th><th className="r">Sisa stok</th></tr></thead>
+              <tbody>
+                {p.purchase_items.map((i) => {
+                  const b = batches[i.id]
+                  const list = (b && outs[b.id]) || []
+                  return (
+                    <tr key={i.id}>
+                      <td>{i.item?.name}<div className="muted small">masuk {num(i.qty)} {i.item?.unit}</div></td>
+                      <td>
+                        {!list.length && <span className="muted">Belum ada yang keluar</span>}
+                        {list.map((m) => (
+                          <div key={m.id} className="nota-out">
+                            {m.work_order
+                              ? <Link to={'/work-order/' + m.work_order_id} title={m.work_order.number}><b className="plate">{m.work_order.vehicle?.plate_number}</b></Link>
+                              : <span>{MOVE_LABEL[m.movement_type] || m.movement_type}</span>}
+                            <b className="nowrap">{num(-m.qty)} {i.item?.unit}</b>
+                            <span className="muted small nowrap">{tanggal(m.created_at)}</span>
+                          </div>
+                        ))}
+                      </td>
+                      <td className="r nowrap">{b ? <><b>{num(b.qty_remaining)}</b> {i.item?.unit}</> : '–'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       {can(role, 'viewPurchasePayments') && (
         <>

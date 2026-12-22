@@ -10,6 +10,7 @@ import { PageHead, Loading, ErrorBox, Field, Modal, NumberInput, SpkBadge, Statu
 import { InsuranceFields, insuranceFrom, resolveInsurance } from '../components/VehicleForm'
 import { JasaModal, JASA_SELECT, deleteJasa } from '../components/JasaModals'
 import { StockOutModal, StockOutEditModal, CategoryTag, cancelStockOut } from '../components/StockModals'
+import { NotaLink, hasNota } from '../components/NotaLink'
 import { PayBadge } from '../lib/finance'
 
 const FLOW = ['antri', 'dikerjakan', 'menunggu_sparepart', 'selesai', 'diambil']
@@ -614,6 +615,7 @@ function WoStock({ w }) {
 
   const edit = can(role, 'moveStock') && w.status !== 'batal'
   const seePrice = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual
+  const showNota = hasNota(rows || [])
   const active = (rows || []).filter((r) => !r.cancelled_at)
   const jual = (cat) => active.filter((r) => r.category === cat).reduce((s, r) => s + Number(r.qty) * Number(r.unit_sell_price || 0), 0)
   const modal = active.reduce((s, r) => s + Number(r.qty) * Number(r.unit_buy_price || 0), 0)
@@ -630,12 +632,13 @@ function WoStock({ w }) {
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada barang gudang yang keluar ke nopol ini.</p> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Tanggal</th><th>Barang</th><th>Batch</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga jual</th><th className="r">Jumlah</th></>}{edit && <th />}</tr></thead>
+            <thead><tr><th>Tanggal</th><th>Barang</th>{showNota && <th>No. nota</th>}<th>Batch</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga jual</th><th className="r">Jumlah</th></>}{edit && <th />}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.movement_id} className={r.cancelled_at ? 'inactive' : ''}>
                   <td className="nowrap">{tanggal(r.created_at)}</td>
                   <td><CategoryTag category={r.category} /> {r.item_name}{r.cancelled_at && <> <span className="badge badge-st-batal">Dibatalkan</span></>}</td>
+                  {showNota && <td className="nowrap"><NotaLink purchaseId={r.purchase_id} no={r.nota_no} /></td>}
                   <td className="nowrap small">{r.batch_code || '–'}</td>
                   <td className="r nowrap">{num(r.qty)} {r.unit}</td>
                   {seePrice && <>

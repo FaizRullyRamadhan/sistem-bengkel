@@ -8,6 +8,7 @@ import { PayBadge, daysUntil } from '../lib/finance'
 import { PageHead, Empty, Loading, ErrorBox } from '../components/ui'
 import { CategoryTag, CATEGORY } from '../components/StockModals'
 import { ReportButtons } from '../components/Preview'
+import { NotaLink, hasNota } from '../components/NotaLink'
 import { invoiceTitle, INV_KIND } from './Invoices'
 import NetProfit from './NetProfit'
 
@@ -302,6 +303,7 @@ export function PlateRevenue() {
   const ls = (v && data.linesBy[v.plate]) || []
   const sold = ls.filter((l) => l.source === 'estimasi')
   const used = ls.filter((l) => l.source !== 'estimasi')
+  const showNota = hasNota(used)
   const back = `/laporan?tab=omzet&dari=${from}&sampai=${to}`
   return (
     <div>
@@ -343,13 +345,14 @@ export function PlateRevenue() {
               <h3 className="section-title mt">Modal (harga beli barang gudang & biaya jasa)</h3>
               {!used.length ? <p className="muted small">Belum ada barang gudang atau biaya jasa untuk nopol ini.</p> : (
                 <div className="table-wrap"><table className="table">
-                  <thead><tr><th>Jenis</th><th>Barang / jasa</th><th className="r">Qty</th><th className="r">Harga beli / biaya</th><th className="r">Modal</th></tr></thead>
+                  <thead><tr><th>Jenis</th><th>Barang / jasa</th>{showNota && <th>No. nota</th>}<th className="r">Qty</th><th className="r">Harga beli / biaya</th><th className="r">Modal</th></tr></thead>
                   <tbody>
                     {used.map((l, i) => (
                       <tr key={i}>
                         <td>{l.source === 'input_jasa' ? <span className="tag tag-jasa">Biaya jasa</span> : <KindTag kind={l.kind} />}</td>
                         <td>{l.item_name}{v.wos.length > 1 && <span className="muted small"> · {l.wo_number}</span>}
                           {l.modal === null && <span className="warn-text small"> · harga beli belum diisi</span>}</td>
+                        {showNota && <td className="nowrap">{l.source === 'gudang' ? <NotaLink purchaseId={l.purchase_id} no={l.nota_no} /> : '–'}</td>}
                         <td className="r nowrap">{num(l.qty)} {l.unit || ''}</td>
                         <td className="r nowrap">{l.unit_price === null ? '–' : rupiah(l.unit_price)}</td>
                         <td className="r nowrap">{l.modal === null ? '–' : rupiah(l.modal)}</td>

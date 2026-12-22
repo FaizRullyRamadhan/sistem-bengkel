@@ -753,6 +753,8 @@ a.stat { text-decoration: none !important; }
 /* Riwayat barang keluar: tiap baris dua baris teks rapi (utama + keterangan kecil) */
 .out-table td { padding-top: 12px; padding-bottom: 12px; }
 .out-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; min-height: 24px; }
+/* Detail nota: satu baris per barang keluar */
+.nota-out { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 12px; padding: 4px 0; }
 .out-line .plate { font-size: .75rem; padding: 1px 6px; }
 .out-table .small { margin-top: 2px; }
 .out-note { min-width: 160px; max-width: 280px; color: var(--ink-2); }
