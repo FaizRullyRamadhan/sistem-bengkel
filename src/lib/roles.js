@@ -37,6 +37,7 @@ const RULES = {
   editSuppliers:  [P, KB, FI, GU],
   viewPurchases:  [P, KB, FI, GU],
   editPurchases:  [P, FI, GU],
+  deletePurchases: [DEV],            // hapus nota pembelian permanen, termasuk yang barangnya sudah keluar ke nopol
   payPurchases:   [P, FI],
   viewPurchasePayments: [P, KB, FI],
   invoiceSettings: [P, KB, FI],      // menu Pengaturan Invoice

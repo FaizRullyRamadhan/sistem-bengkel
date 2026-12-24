@@ -1,6 +1,6 @@
 import { NotaPhotoView } from '../components/NotaPhotos'
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
@@ -8,11 +8,13 @@ import { num, rupiah, tanggal, today } from '../lib/format'
 import { PayBadge, PAY_METHOD, bankLabel, daysUntil } from '../lib/finance'
 import { PageHead, Modal, Field, ErrorBox, Loading, NumberInput, useToast, confirmDialog } from '../components/ui'
 import { CATEGORY, MOVE_LABEL } from '../components/StockModals'
+import { deleteNota } from '../components/DeleteButton'
 
 export default function PurchaseDetail() {
   const { id } = useParams()
   const { role } = useAuth()
   const toast = useToast()
+  const nav = useNavigate()
   const [p, setP] = useState(null)
   const [batches, setBatches] = useState({})
   const [outs, setOuts] = useState({}) // barang keluar per batch
@@ -48,7 +50,14 @@ export default function PurchaseDetail() {
     toast('Pembayaran dibatalkan'); load()
   }
 
+  async function removeNotaFinal() {
+    if (await deleteNota(id, toast)) nav('/pembelian', { replace: true })
+  }
+
   if (!p) return <Loading />
+  // Barang yang sudah keluar ke nopol mengunci notanya (dijaga juga di database, 057)
+  const nopol = [...new Set(Object.values(outs).flat().filter((m) => m.work_order_id).map((m) => m.work_order?.vehicle?.plate_number || 'work order'))]
+  const canCancel = !p.is_cancelled && can(role, 'editPurchases') && can(role, 'removeEntries')
   const sisa = Number(p.total) - Number(p.paid_amount)
   const canPay = can(role, 'payPurchases') && !p.is_cancelled && sisa > 0
   const due = daysUntil(p.due_date)
@@ -60,9 +69,11 @@ export default function PurchaseDetail() {
       <PageHead title={p.number} sub={`${p.supplier?.name} · ${tanggal(p.purchase_date)}${p.supplier_invoice_no ? ' · Nota ' + p.supplier_invoice_no : ''}`}>
         {canPay && <button className="btn btn-primary" onClick={() => setPaying(true)}>Bayar hutang</button>}
         {!p.is_cancelled && can(role, 'editPurchases') && <Link className="btn" to={`/pembelian/${p.id}/ubah`}>Ubah pembelian</Link>}
-        {!p.is_cancelled && can(role, 'editPurchases') && can(role, 'removeEntries') && <button className="btn btn-danger-o" onClick={() => setCancelling(true)}>Batalkan pembelian</button>}
+        {canCancel && !nopol.length && <button className="btn btn-danger-o" onClick={() => setCancelling(true)}>Batalkan pembelian</button>}
+        {can(role, 'deletePurchases') && <button className="btn btn-danger-o" onClick={removeNotaFinal}>Hapus nota</button>}
       </PageHead>
       <ErrorBox error={error} />
+      {canCancel && nopol.length > 0 && <p className="muted small">Nota ini tidak bisa dibatalkan karena barangnya sudah keluar ke nopol {nopol.join(', ')}. Harga dan jumlah tetap bisa diperbaiki lewat Ubah pembelian.</p>}
       {p.is_cancelled && <div className="alert alert-error">Pembelian ini dibatalkan {tanggal(p.cancelled_at)}. Alasan: {p.cancel_reason}</div>}
 
       <div className="stat-row stat-row-3">
