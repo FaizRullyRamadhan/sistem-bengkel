@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { can } from '../lib/roles'
+import { removeNota } from '../lib/notaPhoto'
 import { confirmDialog, alertDialog, promptDialog, useToast } from './ui'
 
 // Jenis data yang bisa dihapus dari aplikasi (dicek juga di database: cek_hapus / hapus_data)
@@ -101,6 +102,29 @@ async function forceDelete(table, id, toast) {
   if (e2) { await alertDialog(errMsg(e2), { error: true }); return null }
   toast?.(`${c.nama} dihapus paksa`)
   return 'deleted'
+}
+
+// Hapus nota pembelian (khusus Developer). Barang yang sudah keluar ke nopol tetap ada, hanya tanpa nota
+// -> cek_hapus_nota / hapus_nota. Mengembalikan true bila nota dihapus.
+export async function deleteNota(id, toast) {
+  const { data: c, error } = await supabase.rpc('cek_hapus_nota', { p_id: id })
+  if (error) { await alertDialog(errMsg(error), { error: true }); return false }
+  const typed = await promptDialog(<>
+    <p className="dialog-msg-error"><b>{c.nama}</b> akan dihapus permanen dan tidak bisa dikembalikan. Laporan pembelian dan hutang supplier ikut berubah.</p>
+    <p>Terhapus:</p>
+    <List items={c.ikut} />
+    {c.tetap.length > 0 && <>
+      <p>Tetap ada, tetapi tanpa nota:</p>
+      <List items={c.tetap} />
+    </>}
+    <p>Ketik <b>{c.nama}</b> untuk melanjutkan.</p>
+  </>, { title: 'Hapus nota pembelian?', label: 'Ketik untuk konfirmasi', placeholder: c.nama, required: true, ok: 'Hapus nota', danger: true })
+  if (typed == null) return false
+  const { data: photos, error: e2 } = await supabase.rpc('hapus_nota', { p_id: id, p_konfirmasi: typed })
+  if (e2) { await alertDialog(errMsg(e2), { error: true }); return false }
+  removeNota(photos || [])
+  toast?.(`${c.nama} dihapus`)
+  return true
 }
 
 // Tombol "Hapus" (hanya tampil untuk Pemilik / Developer).

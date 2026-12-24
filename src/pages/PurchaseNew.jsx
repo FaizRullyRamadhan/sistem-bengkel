@@ -82,11 +82,17 @@ export default function PurchaseNew() {
       if (error) { setError(errMsg(error)); setOrig({}); return }
       const ids = p.purchase_items.map((i) => i.id)
       const [{ data: b }, pays] = await Promise.all([
-        ids.length ? supabase.from('stock_batches').select('purchase_item_id, qty_in, qty_remaining').in('purchase_item_id', ids) : Promise.resolve({ data: [] }),
+        ids.length ? supabase.from('stock_batches').select('id, purchase_item_id, qty_in, qty_remaining').in('purchase_item_id', ids) : Promise.resolve({ data: [] }),
         seePay ? supabase.from('purchase_payments').select('method, bank_account_id').eq('purchase_id', id).eq('is_cancelled', false).order('created_at').limit(1) : Promise.resolve({ data: [] }),
       ])
       if (!alive) return
       const used = Object.fromEntries((b || []).map((x) => [x.purchase_item_id, Math.max(Number(x.qty_in) - Number(x.qty_remaining), 0)]))
+      // Barang yang sudah keluar ke nopol tidak bisa dilepas dari nota
+      const { data: outs } = b?.length ? await supabase.from('stock_movements').select('batch_id')
+        .in('batch_id', b.map((x) => x.id)).lt('qty', 0).is('cancelled_at', null).not('work_order_id', 'is', null) : { data: [] }
+      if (!alive) return
+      const outBatch = new Set((outs || []).map((m) => m.batch_id))
+      const toNopol = new Set((b || []).filter((x) => outBatch.has(x.id)).map((x) => x.purchase_item_id))
       const pay = pays.data?.[0]
       setH({
         supplier_id: p.supplier_id, purchase_date: p.purchase_date, supplier_invoice_no: p.supplier_invoice_no || '',
@@ -95,7 +101,7 @@ export default function PurchaseNew() {
       })
       setItems(p.purchase_items.map((i) => ({
         key: i.id, id: i.id, item: i.item, unit: i.item?.unit || '', qty: Number(i.qty), fromGudang: i.from_stock_in,
-        buy_price: Number(i.buy_price), sell_price: Number(i.sell_price), used: used[i.id] || 0,
+        buy_price: Number(i.buy_price), sell_price: Number(i.sell_price), used: used[i.id] || 0, toNopol: toNopol.has(i.id),
       })))
       const urls = await notaUrls(p.photo_paths || [])
       if (!alive) return
@@ -248,7 +254,7 @@ export default function PurchaseNew() {
                     <td className="r"><NumberInput className="num-in" value={x.buy_price} onChange={(v) => upItem(x.key, seeSell ? { buy_price: v, sell_price: sellFollowsBuy(x.buy_price, x.sell_price, v) } : { buy_price: v })} required aria-label="Harga beli" /></td>
                     {seeSell && <td className="r"><NumberInput className="num-in" value={x.sell_price} onChange={(v) => upItem(x.key, { sell_price: v })} required={!x.fromGudang} aria-label="Harga jual" /></td>}
                     <td className="r nowrap">{rupiah(Math.round(Number(x.qty || 0) * Number(x.buy_price || 0)))}</td>
-                    <td className="r">{x.id && !canRemove ? null : x.used > 0 && !x.fromGudang
+                    <td className="r">{x.id && !canRemove ? null : (x.id && x.toNopol) || (x.used > 0 && !x.fromGudang)
                       ? <span className="muted small" title="Barang dari baris ini sudah keluar, jadi barisnya tidak bisa dihapus">–</span>
                       : <button type="button" className="btn-icon" onClick={() => setItems(items.filter((i) => i.key !== x.key))} aria-label="Hapus" title={x.fromGudang ? 'Lepas dari nota (stok di gudang tetap)' : 'Hapus'}><X size={16} strokeWidth={1.75} /></button>}</td>
                   </tr>
