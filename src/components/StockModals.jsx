@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
-import { likeTerm, num, rupiah, tanggal, sellFollowsBuy } from '../lib/format'
+import { likeTerm, num, rupiah, tanggal, sellFollowsBuy, sellIsAuto } from '../lib/format'
 import { WO_STATUS, can } from '../lib/roles'
 import { useAuth } from '../lib/auth'
 import { Modal, Field, ErrorBox, NumberInput, useToast, promptDialog, alertDialog } from './ui'
@@ -554,6 +554,7 @@ export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved
   const toast = useToast()
   const [buy, setBuy] = useState(batch.buy_price === null ? '' : Number(batch.buy_price))
   const [sell, setSell] = useState(Number(batch.sell_price))
+  const [sellAuto, setSellAuto] = useState(sellIsAuto(batch.buy_price)) // harga beli belum diisi: harga jual ikut harga beli
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function save(e) {
@@ -583,12 +584,12 @@ export function BatchPriceModal({ batch, unit, canBuy, canSell, onClose, onSaved
         {canBuy && (
           <Field label={'Harga beli / modal per ' + per + ' (Rp)'} required={batch.buy_price !== null}
             hint={(batch.buy_price === null ? 'Harga beli batch ini belum diisi saat barang masuk. ' : '') + 'Modal barang yang sudah keluar dari batch ini ikut diperbarui, jadi laporan laba ikut berubah. Nilai nota pembelian dan hutang supplier tidak berubah.'}>
-            <NumberInput value={buy} onChange={(x) => { if (canSell) setSell(sellFollowsBuy(buy, sell, x)); setBuy(x) }} required={batch.buy_price !== null} autoFocus placeholder="Belum diisi" />
+            <NumberInput value={buy} onChange={(x) => { if (canSell) setSell(sellFollowsBuy(buy, sell, x, sellAuto)); setBuy(x) }} required={batch.buy_price !== null} autoFocus placeholder="Belum diisi" />
           </Field>
         )}
         {canSell && (
           <Field label={'Harga jual per ' + per + ' (Rp)'} required hint="Barang yang sudah keluar ke nopol dari batch ini ikut diperbarui, kecuali yang harga jualnya sudah diubah sendiri.">
-            <NumberInput value={sell} onChange={setSell} required autoFocus={!canBuy} />
+            <NumberInput value={sell} onChange={(x) => { setSell(x); setSellAuto(false) }} required autoFocus={!canBuy} />
           </Field>
         )}
       </form>
