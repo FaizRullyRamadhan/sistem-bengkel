@@ -63,6 +63,10 @@ export const vehicleTruckSize = (v) => (isTruckSize(v?.truck_size) ? v.truck_siz
 export const sectionLabel = (s) => (s === 'boks' ? 'Boks' : 'Kabin')
 // Harga jual ikut harga beli yang sedang diketik, selama harga jual masih kosong
 // atau masih sama dengan harga beli sebelumnya. Harga jual yang sudah diisi berbeda tidak ditimpa.
-const blankPrice = (v) => v === '' || v === null || v === undefined
-export const sellFollowsBuy = (prevBuy, sell, nextBuy) =>
-  blankPrice(sell) || (!blankPrice(prevBuy) && Number(sell) === Number(prevBuy)) ? nextBuy : sell
+// Rp 0 dianggap belum diisi. sellAuto = harga jual terisi otomatis (mis. dari batch lain saat harga
+// belinya masih kosong) dan belum diubah pengguna, jadi tetap ikut harga beli.
+const blankPrice = (v) => v === '' || v === null || v === undefined || Number(v) === 0
+export const sellFollowsBuy = (prevBuy, sell, nextBuy, sellAuto = false) =>
+  sellAuto || blankPrice(sell) || (!blankPrice(prevBuy) && Number(sell) === Number(prevBuy)) ? nextBuy : sell
+// Harga jual belum berpasangan dengan harga beli (harga beli kosong / Rp 0)
+export const sellIsAuto = (buy) => blankPrice(buy)
