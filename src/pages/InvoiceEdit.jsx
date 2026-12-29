@@ -45,6 +45,7 @@ export default function InvoiceEdit() {
   const [cancelOpen, setCancelOpen] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [nextNo, setNextNo] = useState('') // nomor otomatis berikutnya; kosong = tidak tersedia
   const kops = useLetterheads(branch.id)
 
   const load = useCallback(async () => {
@@ -55,7 +56,7 @@ export default function InvoiceEdit() {
       ...Object.fromEntries(TEXT_FIELDS.map((k) => [k, data[k] || ''])),
       own_risk_amount: Number(data.own_risk_amount), other_amount: Number(data.other_amount), use_ppn: data.use_ppn,
       external_billing: data.external_billing, invoice_date: data.invoice_date, payment_term: data.payment_term,
-      top_days: data.top_days ?? '', bank_account_id: data.bank_account_id || '', signer_id: data.signer_id || '', letterhead_id: data.letterhead_id || '',
+      top_days: data.top_days ?? '', bank_account_id: data.bank_account_id || '', signer_id: data.signer_id || '', letterhead_id: data.letterhead_id || '', number: data.custom_number || null,
       extra_fields: data.extra_fields || {}, extra_show: data.extra_show || [],
     })
     setWoSel((data.invoice_work_orders || []).map((x) => x.work_order_id))
@@ -71,6 +72,18 @@ export default function InvoiceEdit() {
     supabase.from('invoice_signers').select('*').eq('branch_id', branch.id).eq('is_active', true).order('sort_order').then(({ data }) => setSigners(data || []))
     supabase.from('invoice_field_defs').select('*').eq('branch_id', branch.id).order('sort_order').then(({ data }) => setFieldDefs(data || []))
   }, [branch.id])
+
+  // Nomor berikutnya mengikuti kop & tanggal yang sedang dipilih. Dibaca ulang tiap kali invoice dimuat.
+  const kopId = f?.letterhead_id || defaultLetterhead(kops)?.id || null
+  const numberDate = f?.invoice_date
+  const wantsNumber = inv?.status === 'draf' && kops !== null && Boolean(numberDate)
+  useEffect(() => {
+    if (!wantsNumber) return
+    let live = true
+    supabase.rpc('next_invoice_no', { p_branch: inv.branch_id, p_date: numberDate, p_letterhead: kopId })
+      .then(({ data, error }) => { if (live) setNextNo(error ? '' : data || '') })
+    return () => { live = false }
+  }, [wantsNumber, inv, numberDate, kopId])
 
   const up = (patch) => { setF((x) => ({ ...x, ...patch })); setDirty(true) }
 
@@ -93,6 +106,10 @@ export default function InvoiceEdit() {
 
   const isDraft = inv.status === 'draf'
   const edit = can(role, 'editInvoices') && inv.status !== 'batal'
+  // Tagihan lewat sistem asuransi tidak diberi nomor; nomornya untuk invoice own risk (kalau ada)
+  const hasNumber = !f.external_billing || Number(f.own_risk_amount) > 0
+  // f.number null = tidak diganti, jadi nomor otomatis
+  const typedNo = f.number?.trim() && f.number.trim() !== nextNo ? f.number.trim() : null
   const woChanged = isDraft && JSON.stringify([...woSel].sort()) !== JSON.stringify((inv.invoice_work_orders || []).map((x) => x.work_order_id).sort())
 
   async function save(quiet) {
@@ -102,35 +119,45 @@ export default function InvoiceEdit() {
         const { error } = await supabase.rpc('set_invoice_work_orders', { p_id: inv.id, p_work_orders: woSel })
         if (error) throw error
       }
-      const p = { ...f, top_days: f.top_days === '' ? null : Number(f.top_days) }
+      const { number: _number, ...fields } = f
+      const p = { ...fields, top_days: f.top_days === '' ? null : Number(f.top_days) }
       if (!isDraft) for (const k of ['own_risk_amount', 'other_amount', 'payment_term', 'invoice_date', 'top_days', 'external_billing', 'other_label']) delete p[k]
       const { error } = await supabase.rpc('save_invoice', { p_id: inv.id, p })
       if (error) throw error
-      const kopId = f.letterhead_id || defaultLetterhead(kops)?.id || null
       if (kopId && kopId !== inv.letterhead_id) {
         const r = await supabase.rpc('set_invoice_letterhead', { p_id: inv.id, p_letterhead: kopId })
         if (r.error) throw r.error
       }
+      // setelah tanggal & kop tersimpan, karena pola nomornya mengikuti keduanya
+      let customNo = hasNumber ? typedNo : null
+      if (isDraft && customNo !== (inv.custom_number || null)) {
+        const r = await supabase.rpc('set_invoice_number', { p_id: inv.id, p_number: customNo })
+        if (r.error) throw r.error
+        customNo = r.data || null // sudah dirapikan, mis. awi/26/inv/13 -> AWI/26/INV/0013
+      }
       if (!quiet) toast('Invoice disimpan')
       await load()
       setBusy(false)
-      return true
+      return { customNo }
     } catch (err) {
       setError(errMsg(err)); setBusy(false)
+      window.scrollTo({ top: 0, behavior: 'smooth' }) // pesannya tampil di atas halaman
       return false
     }
   }
 
   async function issue() {
-    if (!(await save(true))) return
-    const msg = inv.kind === 'asuransi' && Number(f.own_risk_amount) > 0
-      ? `Terbitkan tagihan asuransi dan invoice own risk ${rupiah(f.own_risk_amount)}? Setelah terbit, nilai tagihan dikunci.`
-      : 'Terbitkan invoice ini? Nomor invoice diberikan dan nilai tagihan dikunci.'
+    const saved = await save(true)
+    if (!saved) return
+    const no = hasNumber && (saved.customNo || nextNo)
+    const msg = (no ? `Nomor invoice: ${no}. ` : '') + (inv.kind === 'asuransi' && Number(f.own_risk_amount) > 0
+      ? `Terbitkan tagihan asuransi dan invoice own risk ${rupiah(f.own_risk_amount)}? Setelah terbit, nomor dan nilai tagihan dikunci.`
+      : 'Terbitkan invoice ini? Setelah terbit, nomor dan nilai tagihan dikunci.')
     if (!(await confirmDialog(msg, { title: 'Terbitkan invoice', ok: 'Terbitkan' }))) return
     setBusy(true)
     const { error } = await supabase.rpc('issue_invoice', { p_id: inv.id })
     setBusy(false)
-    if (error) return setError(errMsg(error))
+    if (error) { setError(errMsg(error)); window.scrollTo({ top: 0, behavior: 'smooth' }); return }
     toast('Invoice terbit')
     load()
   }
@@ -208,6 +235,15 @@ export default function InvoiceEdit() {
       <div className="grid-2 cols-cards">
         <div className="card">
           <h3 className="section-title">Isi invoice</h3>
+          {isDraft && nextNo && hasNumber && (
+            <Field label={f.external_billing ? 'Nomor invoice own risk' : 'Nomor invoice'}
+              hint={typedNo ? `Diisi sendiri. Kosongkan untuk kembali ke nomor otomatis ${nextNo}.`
+                : 'Terisi otomatis dengan nomor berikutnya, boleh diganti.'
+                  + (inv.kind === 'asuransi' && !f.external_billing && Number(f.own_risk_amount) > 0 ? ' Invoice own risk memakai nomor setelahnya.' : '')}>
+              <input value={f.number ?? nextNo} maxLength={60} autoComplete="off" disabled={!edit}
+                onChange={(e) => up({ number: e.target.value })} onBlur={() => { if (!typedNo) setF((x) => ({ ...x, number: null })) }} />
+            </Field>
+          )}
           <Field label="Telah diterima dari"><input value={f.bill_to_name} onChange={(e) => up({ bill_to_name: e.target.value })} disabled={!edit} /></Field>
           <Field label="Jenis kendaraan"><input value={f.vehicle_desc} onChange={(e) => up({ vehicle_desc: e.target.value })} disabled={!edit} /></Field>
           <Field label="Biaya perbaikan (uraian)"><input value={f.repair_description} onChange={(e) => up({ repair_description: e.target.value })} disabled={!edit} /></Field>
@@ -307,7 +343,7 @@ export default function InvoiceEdit() {
         {edit && isDraft && <button className="btn btn-danger-o" onClick={removeDraft} disabled={busy}>Hapus draf</button>}
         {edit && inv.status === 'terbit' && <button className="btn btn-danger-o" onClick={() => setCancelOpen(true)}>Batalkan invoice</button>}
       </div>
-      {previewOpen && <InvoicePreview id={inv.id} onClose={() => setPreviewOpen(false)} />}
+      {previewOpen && <InvoicePreview id={inv.id} draftNo={typedNo || nextNo} onClose={() => setPreviewOpen(false)} />}
       {cancelOpen && <CancelInvoice inv={inv} onClose={() => setCancelOpen(false)} onSaved={() => { setCancelOpen(false); load() }} />}
     </div>
   )

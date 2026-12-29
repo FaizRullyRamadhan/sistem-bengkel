@@ -12,7 +12,7 @@ const spkLabel = (s) => (!s ? 'SPK' : /^spk/i.test(s.trim()) ? s.trim() : 'SPK '
 const tglPanjang = (d) => (d ? new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '')
 
 // Pratinjau & cetak invoice (pop-up) mengikuti tata letak invoice PT. 217 Autoworks Indonesia (A4).
-export default function InvoicePreview({ id, onClose }) {
+export default function InvoicePreview({ id, draftNo, onClose }) {
   const [inv, setInv] = useState(null)
   const [branch, setBranch] = useState(null)
   const [signers, setSigners] = useState([])
@@ -87,7 +87,7 @@ export default function InvoicePreview({ id, onClose }) {
 
           <table className="inv-kv inv-kv-top">
             <tbody>
-              <tr><td>No. Kwitansi</td><td>:</td><td>{inv.number || (inv.status === 'draf' ? '(nomor diberikan saat terbit)' : inv.external_ref || '-')}</td></tr>
+              <tr><td>No. Kwitansi</td><td>:</td><td>{inv.number || (inv.status === 'draf' ? (!inv.external_billing && draftNo) || '(nomor diberikan saat terbit)' : inv.external_ref || '-')}</td></tr>
               {shownDefs.map((d) => <tr key={d.id}><td>{d.label}</td><td>:</td><td>{inv.extra_fields[d.field_key]}</td></tr>)}
             </tbody>
           </table>
