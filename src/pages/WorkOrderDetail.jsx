@@ -615,12 +615,13 @@ function WoStock({ w }) {
 
   const edit = can(role, 'moveStock') && w.status !== 'batal'
   const canCancel = can(role, 'cancelStockOut')
-  const seePrice = can(role, 'viewSellPrice') // Gudang tidak melihat harga jual
+  const seeBuy = can(role, 'viewBuyPrice') // Admin tidak melihat harga beli, jadi tabel ini tampil tanpa harga
   const showNota = hasNota(rows || [])
   const active = (rows || []).filter((r) => !r.cancelled_at)
-  const jual = (cat) => active.filter((r) => r.category === cat).reduce((s, r) => s + Number(r.qty) * Number(r.unit_sell_price || 0), 0)
-  const modal = active.reduce((s, r) => s + Number(r.qty) * Number(r.unit_buy_price || 0), 0)
-  const total = jual('sparepart') + jual('material')
+  const noBuy = (r) => r.unit_buy_price === null || r.unit_buy_price === undefined
+  const modalOf = (r) => Math.round(Number(r.qty) * Number(r.unit_buy_price || 0)) // dibulatkan per baris, sama dengan rincian nopol di laporan
+  const modal = (cat) => active.filter((r) => !cat || r.category === cat).reduce((s, r) => s + modalOf(r), 0)
+  const emptyBuy = active.filter(noBuy).length
   async function cancel(r) { if (await cancelStockOut(r, toast)) load() }
 
   return (
@@ -629,11 +630,11 @@ function WoStock({ w }) {
         <h3 className="section-title">Barang dari gudang</h3>
         {edit && <button className="btn btn-primary btn-sm" onClick={() => setOut(true)}>− Keluarkan barang ke nopol ini</button>}
       </div>
-      <p className="small muted">Sparepart & material yang dicatat keluar dari gudang untuk kendaraan ini.{can(role, 'viewBuyPrice') && ' Harga belinya dihitung sebagai modal di laporan laba. Omzet tetap dari harga di estimasi.'}</p>
+      <p className="small muted">Sparepart & material yang dicatat keluar dari gudang untuk kendaraan ini.{seeBuy && ' Harga belinya dihitung sebagai modal di laporan laba. Omzet tetap dari harga di estimasi.'}</p>
       {!rows ? <Loading /> : !rows.length ? <p className="muted">Belum ada barang gudang yang keluar ke nopol ini.</p> : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Tanggal</th><th>Barang</th>{showNota && <th>No. nota</th>}<th>Batch</th><th className="r">Qty</th>{seePrice && <><th className="r">Harga jual</th><th className="r">Jumlah</th></>}{edit && <th />}</tr></thead>
+            <thead><tr><th>Tanggal</th><th>Barang</th>{showNota && <th>No. nota</th>}<th>Batch</th><th className="r">Qty</th>{seeBuy && <><th className="r">Harga beli</th><th className="r">Modal</th></>}{edit && <th />}</tr></thead>
             <tbody>
               {rows.map((r) => (
                 <tr key={r.movement_id} className={r.cancelled_at ? 'inactive' : ''}>
@@ -642,9 +643,9 @@ function WoStock({ w }) {
                   {showNota && <td className="nowrap"><NotaLink purchaseId={r.purchase_id} no={r.nota_no} /></td>}
                   <td className="nowrap small">{r.batch_code || '–'}</td>
                   <td className="r nowrap">{num(r.qty)} {r.unit}</td>
-                  {seePrice && <>
-                    <td className="r nowrap">{rupiah(r.unit_sell_price)}</td>
-                    <td className="r nowrap">{rupiah(Number(r.qty) * Number(r.unit_sell_price || 0))}</td>
+                  {seeBuy && <>
+                    <td className="r nowrap">{noBuy(r) ? <span className="warn-text small">Belum diisi</span> : rupiah(r.unit_buy_price)}</td>
+                    <td className="r nowrap">{noBuy(r) ? '–' : rupiah(modalOf(r))}</td>
                   </>}
                   {edit && <td className="r nowrap">{!r.cancelled_at && <>
                     <button className="btn btn-sm" onClick={() => setEditMove(r)}>Ubah</button>
@@ -656,12 +657,12 @@ function WoStock({ w }) {
           </table>
         </div>
       )}
-      {active.length > 0 && seePrice && (
+      {active.length > 0 && seeBuy && (
         <div className="totals">
-          <div><span>Sparepart</span><span>{rupiah(jual('sparepart'))}</span></div>
-          <div><span>Material</span><span>{rupiah(jual('material'))}</span></div>
-          <div className="grand"><span>Total barang gudang</span><span>{rupiah(total)}</span></div>
-          {can(role, 'viewBuyPrice') && <span className="muted small r">Modal (harga beli) {rupiah(modal)}</span>}
+          <div><span>Sparepart</span><span>{rupiah(modal('sparepart'))}</span></div>
+          <div><span>Material</span><span>{rupiah(modal('material'))}</span></div>
+          <div className="grand"><span>Total modal barang</span><span>{rupiah(modal())}</span></div>
+          {emptyBuy > 0 && <span className="warn-text small r">{emptyBuy} barang belum ada harga belinya, modalnya dihitung Rp 0.</span>}
         </div>
       )}
       {out && (
