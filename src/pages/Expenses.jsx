@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, errMsg } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { rupiah, tanggal, today } from '../lib/format'
@@ -14,24 +14,50 @@ export function monthEnd(m) {
 export const monthName = (m) => new Date(m + '-01T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 const EXP_SELECT = '*, creator_name'
 
+// Ambil semua biaya di periode, 1000 baris per permintaan (batas server), supaya totalnya tidak terpotong.
+const PAGE = 1000
+async function fetchExpenses(branchId, from, to) {
+  const all = []
+  for (;;) {
+    const { data, error } = await supabase.from('operating_expenses').select(EXP_SELECT).eq('branch_id', branchId)
+      .gte('expense_date', from).lte('expense_date', to)
+      .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).order('id')
+      .range(all.length, all.length + PAGE - 1)
+    if (error) return { data: [], error }
+    all.push(...data)
+    if (data.length < PAGE) return { data: all, error: null }
+  }
+}
+
+// Nama periode: satu bulan penuh = "Desember 2026", satu hari = "30 Des 2026", selain itu = "1 Des 2026 – 7 Des 2026"
+const fullMonth = (a, b) => (a === monthStart(a.slice(0, 7)) && b === monthEnd(a.slice(0, 7)) ? a.slice(0, 7) : '')
+const periodName = (a, b) => (fullMonth(a, b) ? monthName(fullMonth(a, b)) : a === b ? tanggal(a) : `${tanggal(a)} – ${tanggal(b)}`)
+
 // Biaya operasional bengkel (gaji, listrik, sewa, air, dll.). Dicatat Pemilik, Admin, Finance.
 // Dipakai di laporan laba bersih (hanya Pemilik & Developer).
 export default function Expenses() {
   const { branch } = useAuth()
   const toast = useToast()
-  const [month, setMonth] = useState(thisMonth())
+  const [from, setFrom] = useState(monthStart(thisMonth()))
+  const [to, setTo] = useState(monthEnd(thisMonth()))
   const [rows, setRows] = useState(null)
   const [error, setError] = useState('')
   const [modal, setModal] = useState(null)   // { entry? }
 
+  // Tanggal terbalik (Dari lebih akhir dari Sampai) tetap dibaca sebagai periode yang sama
+  const a = from <= to ? from : to, b = from <= to ? to : from
+  const month = fullMonth(a, b), period = periodName(a, b)
+  const setRange = (x, y) => { setFrom(x); setTo(y) }
+
+  const lastReq = useRef(0)
   const load = useCallback(async () => {
+    const req = ++lastReq.current
     setError('')
-    const e = await supabase.from('operating_expenses').select(EXP_SELECT).eq('branch_id', branch.id)
-      .gte('expense_date', monthStart(month)).lte('expense_date', monthEnd(month))
-      .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(2000)
+    const e = await fetchExpenses(branch.id, a, b)
+    if (req !== lastReq.current) return // tanggal sudah diganti lagi, abaikan jawaban lama
     if (e.error) setError(errMsg(e.error))
-    setRows(e.data || [])
-  }, [branch.id, month])
+    setRows(e.data)
+  }, [branch.id, a, b])
   useEffect(() => { setRows(null); load() }, [load])
 
   const list = rows || []
@@ -53,16 +79,19 @@ export default function Expenses() {
 
   return (
     <div>
-      <PageHead title="Biaya Operasional" sub="Catat biaya bengkel per bulan, misalnya gaji, listrik, sewa, dan air. Biaya ini mengurangi laba kotor di laporan laba bersih.">
+      <PageHead title="Biaya Operasional" sub="Catat biaya bengkel, misalnya gaji, listrik, sewa, dan air. Biaya ini mengurangi laba kotor di laporan laba bersih.">
         <button className="btn btn-primary" onClick={() => setModal({})}>+ Catat biaya</button>
       </PageHead>
 
       <div className="filters">
-        <label className="row gap small">Bulan <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} /></label>
+        <label className="row gap small">Bulan <input type="month" value={month} onChange={(e) => e.target.value && setRange(monthStart(e.target.value), monthEnd(e.target.value))} /></label>
+        <label className="row gap small">Dari <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)} /></label>
+        <label className="row gap small">Sampai <input type="date" value={to} onChange={(e) => e.target.value && setTo(e.target.value)} /></label>
+        <button className="btn btn-sm" onClick={() => setRange(today(), today())}>Hari ini</button>
         <span className="grow" />
         {list.length > 0 && <ReportButtons report={() => ({
-          title: 'Biaya operasional ' + monthName(month), fileName: `biaya_operasional_${month}`,
-          subtitle: `${tanggal(monthStart(month))} – ${tanggal(monthEnd(month))} · ${list.length} biaya`,
+          title: 'Biaya operasional ' + period, fileName: `biaya_operasional_${month || (a === b ? a : a + '_' + b)}`,
+          subtitle: `${month ? `${tanggal(a)} – ${tanggal(b)} · ` : ''}${list.length} biaya`,
           columns: [{ label: 'Tanggal', type: 'date' }, { label: 'Kategori' }, { label: 'Keterangan' }, { label: 'Dicatat oleh', excelOnly: true }, { label: 'Jumlah', type: 'money' }],
           rows: [...list].reverse().map((r) => [r.expense_date, r.category, r.description, r.creator_name, Number(r.amount)]),
           totals: ['TOTAL', null, null, null, total],
@@ -73,13 +102,13 @@ export default function Expenses() {
       {!rows ? <Loading /> : (
         <>
           <div className="stat-row stat-row-3">
-            <div className="stat"><b className="stat-money">{rupiah(total)}</b><span>Total biaya {monthName(month)} ({list.length})</span></div>
+            <div className="stat"><b className="stat-money">{rupiah(total)}</b><span>Total biaya {period} ({list.length})</span></div>
             {cats.slice(0, 2).map(([c, v]) => <div key={c} className="stat"><b className="stat-money">{rupiah(v)}</b><span>{c}</span></div>)}
           </div>
           {cats.length > 2 && (
             <p className="small muted">Per kategori: {cats.map(([c, v]) => `${c} ${rupiah(v)}`).join(' · ')}</p>
           )}
-          {!list.length ? <Empty>Belum ada biaya yang dicatat di {monthName(month)}.</Empty> : (
+          {!list.length ? <Empty>Belum ada biaya yang dicatat di {period}.</Empty> : (
             <div className="table-wrap">
               <table className="table">
                 <thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th className="r">Jumlah</th><th /></tr></thead>
@@ -103,7 +132,7 @@ export default function Expenses() {
         </>
       )}
 
-      {modal && <ExpenseModal entry={modal.entry} month={month} branchId={branch.id} onClose={() => setModal(null)} onSaved={saved} />}
+      {modal && <ExpenseModal entry={modal.entry} from={a} to={b} branchId={branch.id} onClose={() => setModal(null)} onSaved={saved} />}
     </div>
   )
 }
@@ -123,9 +152,9 @@ function CategoryInput({ value, onChange, branchId }) {
   )
 }
 
-function ExpenseModal({ entry, month, branchId, onClose, onSaved }) {
+function ExpenseModal({ entry, from, to, branchId, onClose, onSaved }) {
   const toast = useToast()
-  const defDate = month === thisMonth() ? today() : monthStart(month)
+  const defDate = from <= today() && today() <= to ? today() : from
   const blank = { category: '', expense_date: defDate, amount: '', description: '' }
   const [f, setF] = useState(entry ? { category: entry.category, expense_date: entry.expense_date, amount: Number(entry.amount), description: entry.description || '' } : blank)
   const [busy, setBusy] = useState(false)

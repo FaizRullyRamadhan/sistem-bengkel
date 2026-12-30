@@ -45,6 +45,7 @@ function fmtCell(c, v) {
     // Tanggal saja (2026-12-01) dibaca sebagai tanggal lokal; timestamp (created_at dll.) diubah ke jam lokal dulu
     const str = String(v)
     const d = str.length <= 10 ? new Date(str + 'T00:00:00') : new Date(str)
+    if (Number.isNaN(d.getTime())) return str // bukan tanggal, mis. tulisan "TOTAL" di baris total
     return d.toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
   }
   return String(v)
